@@ -359,15 +359,37 @@ const active=()=>meta?.active||null;
 const key=k=>PREFIX+active()+':'+k;
 window.frankaStore={
  getItem(k){return active()?native.getItem(key(k)):native.getItem(k)},
- setItem(k,v){if(!active())throw Error('Profile migration failed');try{native.setItem(key(k),String(v))}catch(e){window.hf27WriteFailure?.('zapis danych: '+k);throw e}},
+ setItem(k,v){if(!active()||!read(META,meta)?.profiles?.some(p=>p.id===active()))throw Error('Otwórz ponownie aplikację i wybierz profil.');try{native.setItem(key(k),String(v))}catch(e){window.hf27WriteFailure?.('zapis danych: '+k);throw e}},
  removeItem(k){if(!active())throw Error('Profile migration failed');native.removeItem(key(k))},
  key(i){return Object.keys(this.dump())[i]??null},
  get length(){return Object.keys(this.dump()).length},
- dump(){const d={};if(!active())return rawLegacy();const pre=PREFIX+active()+':';for(let i=0;i<native.length;i++){const k=native.key(i);if(k.startsWith(pre)){const logical=k.slice(pre.length);if(valid(logical))d[logical]=native.getItem(k)}}return d}
+ dump(id=active()){const d={};if(!id)return rawLegacy();const pre=PREFIX+id+':';for(let i=0;i<native.length;i++){const k=native.key(i);if(k.startsWith(pre)){const logical=k.slice(pre.length);if(valid(logical))d[logical]=native.getItem(k)}}return d}
 };
 function saveMeta(m){native.setItem(META,JSON.stringify(m));meta=m}
+function refreshMeta(next){meta=next}
+function profileRecords(id){if(!meta.profiles.some(p=>p.id===id))throw Error('Profil już nie jest na tym urządzeniu.');return window.frankaStore.dump(id)}
+function removeLocalProfile(id){
+ const latest=read(META,null);
+ if(JSON.stringify(latest)!==JSON.stringify(meta))throw Error('Lista profili zmieniła się w innej karcie. Odśwież aplikację.');
+ if(!latest.profiles.some(p=>p.id===id))throw Error('Profil nie jest na tym urządzeniu.');
+ if(latest.profiles.length<=1)throw Error('Najpierw dodaj drugi profil.');
+ if(id===latest.active)throw Error('Najpierw przełącz się na inny profil.');
+ const data=profileRecords(id),sync=window.hf41Profiles?.localState(id);
+ if(sync&&(sync.pending||!window.hf37LearningCore.same(sync.base,window.hf37LearningCore.shared(data))))throw Error('Ten profil ma niewysłane zmiany. Najpierw go zsynchronizuj.');
+ const next={...latest,profiles:latest.profiles.filter(p=>p.id!==id)};
+ const updates={[META]:JSON.stringify(next)};
+ for(const k of Object.keys(data))updates[PREFIX+id+':'+k]=null;
+ Object.assign(updates,window.hf41Profiles?.clearDeviceLink(id));
+ hf37LearningStorage.commit(native,updates);refreshMeta(next);
+}
+function editLocalProfile(id,name,avatar){
+ const latest=read(META,null),value=String(name).trim();
+ if(!value||value.length>30)throw Error('Podaj imię od 1 do 30 znaków.');
+ if(JSON.stringify(latest)!==JSON.stringify(meta)||!latest?.profiles.some(p=>p.id===id))throw Error('Odśwież aplikację i ponów zmianę profilu.');
+ saveMeta({...meta,profiles:meta.profiles.map(p=>p.id===id?{...p,name:value,avatar}:p)});
+}
 function switchTo(id){if(!meta.profiles.some(p=>p.id===id))return;saveMeta({...meta,active:id});location.reload()}
-window.hfProfiles19={getMeta:()=>JSON.parse(JSON.stringify(meta)),switchTo,saveMeta,createProfile(name,avatar){const n=String(name||'').trim();if(!n||n.length>30||meta.profiles.length>=12)throw Error('Podaj imię (1–30 znaków); maksymalnie 12 profili.');const id='p-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7);saveMeta({...meta,profiles:[...meta.profiles,{id,name:n,avatar:avatar||'🦊',createdAt:new Date().toISOString()}],active:id});location.reload()},setAvatar(id,avatar){saveMeta({...meta,profiles:meta.profiles.map(p=>p.id===id?{...p,avatar}:p)})}};
+window.hfProfiles19={getMeta:()=>JSON.parse(JSON.stringify(meta)),switchTo,saveMeta,profileRecords,removeLocalProfile,editLocalProfile,createProfile(name,avatar){const n=String(name||'').trim();if(!n||n.length>30||meta.profiles.length>=12)throw Error('Podaj imię (1–30 znaków); maksymalnie 12 profili.');const id='p-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7);saveMeta({...meta,profiles:[...meta.profiles,{id,name:n,avatar:avatar||'🦊',createdAt:new Date().toISOString()}],active:id});location.reload()},setAvatar(id,avatar){saveMeta({...meta,profiles:meta.profiles.map(p=>p.id===id?{...p,avatar}:p)})}};
 function exportAll(){const profiles={};for(const p of meta.profiles){const d={},pre=PREFIX+p.id+':';for(let i=0;i<native.length;i++){const k=native.key(i);if(k.startsWith(pre)&&valid(k.slice(pre.length)))d[k.slice(pre.length)]=native.getItem(k)}profiles[p.id]=d}return {format:'hiszpanski-franka-backup',schema:2,appVersion:'27C.0',exportedAt:new Date().toISOString(),profiles:meta.profiles,active:meta.active,data:profiles}}
 function download(obj){const blob=new Blob([JSON.stringify(obj,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='hiszpanski-franka-kopia-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500)}
 function checkPayload(o){if(o?.format!=='hiszpanski-franka-backup'||![1,2].includes(o.schema))throw Error('Nieobsługiwany format kopii');let entries=[];
@@ -5516,12 +5538,16 @@ if(!allowed)return;
 const C=window.hf37LearningCore,S=window.hf37LearningStorage,API='https://franka-family-sync-test.wisniajoker90.workers.dev',REMOTE='00000000-0000-4000-8000-000000000037';
 const node=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n;};
 const box=node('section');box.id='fs37Learning';box.style.cssText='margin-top:24px;border-top:2px solid #c9d7e6;padding-top:16px';
-box.innerHTML='<h3>Postęp Franka</h3><p id="fs37LearningIdentity"></p><p>Postęp może zapisywać się automatycznie. Zmiany z drugiego urządzenia odświeżą widok dopiero na ekranie Dziś, bez przerywania ćwiczenia lub dźwięku. Używaj jednej karty aplikacji.</p><label><input id="fs37LearningConfirm" type="checkbox"> Potwierdzam wybór profilu; przed pierwszym udostępnieniem mam zapisaną aktualną kopię JSON.</label><p><label><input id="fs37LearningAuto" type="checkbox"> Automatyczna synchronizacja na tym urządzeniu</label></p><div style="display:grid;gap:10px;margin-top:12px"><button id="fs37LearningBackup" type="button">Pobierz kopię przed połączeniem</button><button id="fs37LearningPublish" type="button">Udostępnij wybrany profil — punkt startowy</button><button id="fs37LearningDownload" type="button">Pobierz wspólny profil jako nowy</button><button id="fs37LearningSync" type="button">Synchronizuj postęp nauki</button><button id="fs37LearningHistory" type="button">Kopie poprzednich wersji</button></div><p id="fs37LearningStatus" role="status"></p><div id="fs37LearningVersions"></div>';
+box.innerHTML='<h3>Profile i postęp nauki</h3><p id="fs37LearningIdentity"></p><p>Postęp może zapisywać się automatycznie. Zmiany z drugiego urządzenia odświeżą widok dopiero na ekranie Dziś, bez przerywania ćwiczenia lub dźwięku. Używaj jednej karty aplikacji.</p><label><input id="fs37LearningConfirm" type="checkbox"> Potwierdzam wybór profilu; przed pierwszym udostępnieniem mam zapisaną aktualną kopię JSON.</label><p><label><input id="fs37LearningAuto" type="checkbox"> Automatyczna synchronizacja na tym urządzeniu</label></p><div style="display:grid;gap:10px;margin-top:12px"><button id="fs37LearningBackup" type="button">Pobierz kopię przed połączeniem</button><button id="fs37LearningPublish" type="button">Udostępnij aktywny profil</button><button id="fs37LearningDownload" type="button">Pobierz profil na to urządzenie</button><button id="fs37LearningSync" type="button">Synchronizuj postęp nauki</button><button id="fs37LearningHistory" type="button">Kopie poprzednich wersji</button></div><p id="fs37LearningStatus" role="status"></p><div id="fs37LearningVersions"></div>';
 const host=document.querySelector('#fs37Linked');if(!host)return;host.append(box);
 const $=id=>document.getElementById('fs37Learning'+id),meta=()=>window.hfProfiles19.getMeta(),active=()=>meta().active,key=id=>'hf37:learning:'+id;
 let networkEpoch=0,offlineHint=!navigator.onLine;const requests=new Set();
 let busy=false,waitingForHome=false,autoBlocked=false,failures=0,nextAuto=Date.now()+2000,lastInteraction=Date.now();
 const autoKey=id=>'hf37:auto:'+id;
+const backupKey=id=>'hf37:last-backup:'+id;
+const initKeyFor=id=>'hf37:init:'+id;
+const linkedId=id=>readState(id)?.remoteId;
+const fixStatuses={410:'Profil jest w archiwum. Postęp na urządzeniu został zachowany.',412:'Profil przywrócono. Pobierz go ponownie z listy rodzinnej.'};
 const autoEnabled=()=>localStorage.getItem(autoKey(active()))==='1'&&!!readState(active());
 const homeStatus=node('p');homeStatus.id='fs37AutoStatus';homeStatus.setAttribute('role','status');homeStatus.style.cssText='font-size:14px;padding:8px 12px;color:#34546b';(document.getElementById('s15Today')||document.body).append(homeStatus);
 function autoLabel(text){homeStatus.hidden=!readState(active());if(autoEnabled()&&(!navigator.onLine||(offlineHint&&text.startsWith('Zapis na serwerze'))))text='Czeka na internet · postęp zapisany lokalnie';if(homeStatus.textContent!==text)homeStatus.textContent=text;}
@@ -5554,61 +5580,126 @@ async function request(path,method='GET',data){
   const v=await r.json();
   // A response from before a connection change must never acknowledge current connectivity.
   if(epoch!==networkEpoch||!navigator.onLine)throw new DOMException('Połączenie zmieniło się podczas zapisu.','AbortError');
-  if(!r.ok){const e=Error(r.status===401?'Brak dostępu. Ponownie połącz urządzenie.':r.status===403?'Ta operacja wymaga dostępu rodzica.':v.error);e.status=r.status;throw e;}
+  if(!r.ok){const e=Error(r.status===401?'Brak dostępu. Ponownie połącz urządzenie.':r.status===403?'Ta operacja wymaga dostępu rodzica.':fixStatuses[r.status]||v.error);e.status=r.status;throw e;}
   offlineHint=false;return v;
  }finally{clearTimeout(timer);requests.delete(controller)}
 }
 function readState(id){return JSON.parse(localStorage.getItem(key(id))||'null');}
 window.hf37IsProfileLinked=id=>{
- try{return readState(id)?.remoteId===REMOTE;}catch{return false;}
+ try{return !!linkedId(id);}catch{return false;}
 };
 function saveState(id,s){localStorage.setItem(key(id),JSON.stringify(s));}
 function readRemote(r){if(r.snapshot?.schema!==1||r.snapshot.data?.kind!=='learning-v1'||!Array.isArray(r.snapshot.data.applied))throw Error('Serwer nie zawiera obsługiwanego profilu nauki.');C.validate(r.snapshot.data.records);return r;}
 function ensureActive(id){if(active()!==id)throw Error('Profil zmienił się. Otwórz ponownie panel.');}
 function exportBackup(records,name){return {format:'hiszpanski-franka-backup',schema:2,appVersion:'family-sync-test-4',exportedAt:new Date().toISOString(),profiles:[{id:'franek-sync',name}],active:'franek-sync',data:{'franek-sync':records}};}
-function apply(id,records,state){ensureActive(id);const before=window.frankaStore.dump(),updates={};for(const[k,v]of Object.entries(C.materialize(records,before)))updates['hf18:p:'+id+':'+k]=v;updates['hf37:last-backup:'+id]=JSON.stringify(exportBackup(before,meta().profiles.find(p=>p.id===id).name));updates[key(id)]=JSON.stringify(state);S.commit(localStorage,updates);location.reload();}
-async function sync(id,options={}){ensureActive(id);let state=readState(id);if(!state)throw Error('Najpierw udostępnij profil lub pobierz go na to urządzenie.');
+function apply(id,records,state,profile){ensureActive(id);const before=window.frankaStore.dump(),updates={};for(const[k,v]of Object.entries(C.materialize(records,before)))updates['hf18:p:'+id+':'+k]=v;updates[backupKey(id)]=JSON.stringify(exportBackup(before,meta().profiles.find(p=>p.id===id).name));updates[key(id)]=JSON.stringify(state);
+ if(profile){
+  const m=meta(),stored=JSON.parse(localStorage.getItem('hf18:meta'));
+  if(JSON.stringify(stored)===JSON.stringify(m))updates['hf18:meta']=JSON.stringify({...m,profiles:m.profiles.map(p=>p.id===id?{...p,...profile}:p)});
+  else throw Error('Profil zmienił się w innej karcie. Odśwież aplikację.');
+ }
+ S.commit(localStorage,updates);location.reload();}
+async function sync(id,options={}){ensureActive(id);let state=readState(id);if(!state?.remoteId)throw Error('Najpierw udostępnij profil lub pobierz go na to urządzenie.');
 for(let round=0;round<5;round++){
  ensureActive(id);const current=C.shared(window.frankaStore.dump());
  if(!state.pending){state={...state,pending:{id:crypto.randomUUID(),before:state.base,after:current}};saveState(id,state);}
- const pending=state.pending;let remote=readRemote(await request('/v1/profiles/'+REMOTE));
+ const pending=state.pending,path='/v1/profiles/'+state.remoteId;
+ let remote=readRemote(await request(path));
+ const generation=state.generation??0;
+ if((remote.generation??0)!==generation){const e=Error(fixStatuses[412]);e.status=412;throw e;}
  if(!remote.snapshot.data.applied.includes(pending.id)&&!C.same(pending.before,pending.after)){
   const merged=C.merge(pending.before,pending.after,remote.snapshot.data.records),snap={schema:1,data:{...remote.snapshot.data,records:merged,applied:[...remote.snapshot.data.applied,pending.id]}};
-  try{const r=await request('/v1/profiles/'+REMOTE,'PUT',{baseRevision:remote.revision,snapshot:snap});remote={...remote,revision:r.revision,snapshot:snap};}catch(e){if(e.status===409)continue;throw e;}
+  try{const r=await request(path,'PUT',{baseRevision:remote.revision,generation,snapshot:snap});remote={...remote,revision:r.revision,snapshot:snap};}catch(e){if(e.status===409)continue;throw e;}
  }
  ensureActive(id);const now=C.shared(window.frankaStore.dump());
  if(!C.same(now,pending.after)){state={...state,pending:{id:crypto.randomUUID(),before:pending.after,after:now}};saveState(id,state);continue;}
- const finalState={remoteId:REMOTE,base:remote.snapshot.data.records,revision:remote.revision,pending:null,lastSync:Date.now()};
+ const localProfile=meta().profiles.find(p=>p.id===id);
+ const changedProfile=(remote.metadataVersion??0)>(state.metadataVersion??0)&&
+   (remote.name!==localProfile.name||(remote.avatar&&remote.avatar!==localProfile.avatar));
+ const identity=changedProfile?{name:remote.name,avatar:remote.avatar||localProfile.avatar}:null;
+ const finalState={remoteId:state.remoteId,generation,metadataVersion:remote.metadataVersion??0,base:remote.snapshot.data.records,revision:remote.revision,pending:null,lastSync:Date.now()};
  if(options.automatic){
   if(!autoEnabled())return;
-  if(C.same(now,remote.snapshot.data.records)){saveState(id,finalState);waitingForHome=false;autoLabel('Zapis na serwerze potwierdzony o '+new Date(finalState.lastSync).toLocaleTimeString('pl-PL'));status('Zapis na serwerze potwierdzony.');return;}
+  if(!identity&&C.same(now,remote.snapshot.data.records)){saveState(id,finalState);waitingForHome=false;autoLabel('Zapis na serwerze potwierdzony o '+new Date(finalState.lastSync).toLocaleTimeString('pl-PL'));status('Zapis na serwerze potwierdzony.');return;}
   if(!safeToRefresh()){waitingForHome=true;autoLabel('Twój postęp wysłany · zmiany z drugiego urządzenia pokażemy po powrocie na Dziś');status('Zmiany są pobrane. Widok odświeży się automatycznie na ekranie Dziś.');return;}
  }
- waitingForHome=false;apply(id,remote.snapshot.data.records,finalState);return;
+ waitingForHome=false;apply(id,remote.snapshot.data.records,finalState,identity);return;
 }
 throw Error('Pojawiły się kolejne zmiany. Zostały zachowane; ponów synchronizację.');}
-async function action(fn,confirmRequired=true,automatic=false){if(busy)return;if(confirmRequired&&!$('Confirm').checked){status('Potwierdź wybór profilu i zapisanie kopii.');return;}if(!navigator.onLine){autoLabel('Czeka na internet · postęp zapisany na urządzeniu');status('Brak internetu. Nauka jest zapisana lokalnie. Synchronizuj po odzyskaniu połączenia.');return;}if(!navigator.locks){autoBlocked=true;autoLabel('Wymaga uwagi rodzica · zaktualizuj przeglądarkę');status('Ta przeglądarka nie obsługuje bezpiecznej blokady synchronizacji. Zaktualizuj przeglądarkę.');return;}busy=true;autoLabel('Synchronizuję… · postęp zapisany lokalnie');for(const b of box.querySelectorAll('button'))b.disabled=true;status('Sprawdzam i zapisuję kopię…');try{await navigator.locks.request('hf37-learning',{ifAvailable:true},async lock=>{if(!lock){if(automatic){nextAuto=Date.now()+3000;return;}throw Error('Synchronizacja trwa w innej karcie.');}const health=await request('/health');if(!health.learningProfiles||!health.versionHistory)throw Error('Serwer wymaga aktualizacji do family-sync-test-4.');await fn();failures=0;autoBlocked=false;});}catch(e){if(automatic){failures++;if([401,403,413].includes(e.status)||(!['AbortError','TypeError'].includes(e.name)&&!e.status&&!e.message.startsWith('Pojawiły się kolejne zmiany')))autoBlocked=true;autoLabel(autoBlocked?'Wymaga uwagi rodzica · szczegóły w Family Sync':'Czeka na połączenie z serwerem · postęp zapisany lokalnie');nextAuto=Date.now()+Math.min(120000,15000*2**Math.min(failures,3));}if(!automatic)autoLabel('Wymaga uwagi · szczegóły w synchronizacji');status(e.name==='AbortError'||e instanceof TypeError?'Nie udało się połączyć. Dane lokalne i próba synchronizacji są zachowane. Spróbuj ponownie.':e.message);}finally{busy=false;for(const b of box.querySelectorAll('button'))b.disabled=false;refresh();}}
+async function action(fn,confirmRequired=true,automatic=false){if(busy)return;if(confirmRequired&&!$('Confirm').checked){status('Potwierdź wybór profilu i zapisanie kopii.');return;}if(!navigator.onLine){autoLabel('Czeka na internet · postęp zapisany na urządzeniu');status('Brak internetu. Nauka jest zapisana lokalnie. Synchronizuj po odzyskaniu połączenia.');return;}if(!navigator.locks){autoBlocked=true;autoLabel('Wymaga uwagi rodzica · zaktualizuj przeglądarkę');status('Ta przeglądarka nie obsługuje bezpiecznej blokady synchronizacji. Zaktualizuj przeglądarkę.');return;}busy=true;autoLabel('Synchronizuję… · postęp zapisany lokalnie');for(const b of box.querySelectorAll('button'))b.disabled=true;status('Sprawdzam i zapisuję kopię…');try{await navigator.locks.request('hf37-learning',{ifAvailable:true},async lock=>{if(!lock){if(automatic){nextAuto=Date.now()+3000;return;}throw Error('Synchronizacja trwa w innej karcie.');}const health=await request('/health');if(!health.learningProfiles||!health.versionHistory)throw Error('Serwer wymaga aktualizacji do family-sync-test-4.');await fn();failures=0;autoBlocked=false;});}catch(e){if(automatic){failures++;if([401,403,410,412,413].includes(e.status)||(!['AbortError','TypeError'].includes(e.name)&&!e.status&&!e.message.startsWith('Pojawiły się kolejne zmiany')))autoBlocked=true;autoLabel(autoBlocked?'Wymaga uwagi rodzica · szczegóły w Family Sync':'Czeka na połączenie z serwerem · postęp zapisany lokalnie');nextAuto=Date.now()+Math.min(120000,15000*2**Math.min(failures,3));}if(!automatic)autoLabel('Wymaga uwagi · szczegóły w synchronizacji');status(e.name==='AbortError'||e instanceof TypeError?'Nie udało się połączyć. Dane lokalne i próba synchronizacji są zachowane. Spróbuj ponownie.':e.message);}finally{busy=false;for(const b of box.querySelectorAll('button'))b.disabled=false;refresh();}}
+async function features(){
+ const health=await request('/health');
+ return health.multiProfiles===true;
+}
+async function listRemote(){
+ if(!await features())return null;
+ return (await request('/v1/learning-profiles')).profiles;
+}
 $('Publish').onclick=()=>action(async()=>{
  const id=active();if(readState(id)){await sync(id);return;}
  const me=await request('/v1/me');if(me.device.role!=='parent')throw Error('Punkt startowy wybiera rodzic.');
- const initKey='hf37:init:'+id;let attempt=JSON.parse(localStorage.getItem(initKey)||'null');
- if(!attempt){try{await request('/v1/profiles/'+REMOTE);throw Error('Wspólny profil już istnieje. Użyj „Pobierz wspólny profil jako nowy”.');}catch(e){if(e.status!==404)throw e;}
- ensureActive(id);attempt={originId:crypto.randomUUID(),records:C.shared(window.frankaStore.dump()),name:meta().profiles.find(p=>p.id===id).name};localStorage.setItem(initKey,JSON.stringify(attempt));}
- await request('/v1/learning','POST',{name:attempt.name,snapshot:{schema:1,data:{kind:'learning-v1',originId:attempt.originId,records:attempt.records,applied:[]}}});
- const remote=readRemote(await request('/v1/profiles/'+REMOTE));if(remote.snapshot.data.originId!==attempt.originId)throw Error('Profil został wcześniej utworzony na innym urządzeniu. Pobierz go jako nowy profil.');
- ensureActive(id);saveState(id,{remoteId:REMOTE,base:attempt.records,revision:1,pending:null});localStorage.removeItem(initKey);localStorage.setItem(autoKey(id),'1');await sync(id);
+ const multi=await features(),initKey=initKeyFor(id);
+ let attempt=JSON.parse(localStorage.getItem(initKey)||'null');
+ if(!attempt){
+  if(!multi){try{await request('/v1/profiles/'+REMOTE);throw Error('Profil rodzinny już istnieje. Użyj „Pobierz profil na to urządzenie”.');}catch(e){if(e.status!==404)throw e;}}
+  ensureActive(id);
+  const profile=meta().profiles.find(p=>p.id===id),originId=crypto.randomUUID();
+  attempt={originId,remoteId:multi?originId:REMOTE,records:C.shared(window.frankaStore.dump()),name:profile.name,avatar:profile.avatar};
+  localStorage.setItem(initKey,JSON.stringify(attempt));
+ }
+ const remoteId=attempt.remoteId||REMOTE;
+ if(remoteId!==REMOTE&&!multi)throw Error('Serwer nie obsługuje jeszcze niezależnych profili. Spróbuj ponownie później.');
+ const snapshot={schema:1,data:{kind:'learning-v1',originId:attempt.originId,records:attempt.records,applied:[]}};
+ await request(remoteId===REMOTE?'/v1/learning':'/v1/learning-profiles','POST',{id:remoteId,name:attempt.name,avatar:attempt.avatar,snapshot});
+ const remote=readRemote(await request('/v1/profiles/'+remoteId));
+ if(remote.snapshot.data.originId!==attempt.originId||(remote.generation??0)>0)throw Error('Wybierz właściwy profil z listy rodzinnej.');
+ ensureActive(id);
+ S.commit(localStorage,{[key(id)]:JSON.stringify({remoteId,generation:0,base:attempt.records,revision:remote.revision,pending:null}),[initKey]:null,[autoKey(id)]:'1'});
+ await sync(id);
 });
-$('Download').onclick=()=>action(async()=>{
- const sourceId=active(),remote=readRemote(await request('/v1/profiles/'+REMOTE));ensureActive(sourceId);const m=meta();
- const existing=m.profiles.find(p=>readState(p.id)?.remoteId===REMOTE);if(existing){if(existing.id!==active())throw Error('Wybierz już połączony profil: '+existing.name);localStorage.setItem(autoKey(existing.id),'1');await sync(existing.id);return;}
- if(m.profiles.length>=12)throw Error('Osiągnięto limit profili. Nie usuwamy istniejących danych.');
- const id='sync-'+crypto.randomUUID(),records=C.materialize(remote.snapshot.data.records),updates={};for(const[k,v]of Object.entries(records))updates['hf18:p:'+id+':'+k]=v;
- updates[key(id)]=JSON.stringify({remoteId:REMOTE,base:remote.snapshot.data.records,revision:remote.revision,pending:null,lastSync:Date.now()});
+async function downloadProfile(remoteId){
+ const sourceId=active(),remote=readRemote(await request('/v1/profiles/'+remoteId));ensureActive(sourceId);
+ const m=meta(),existing=m.profiles.find(p=>linkedId(p.id)===remoteId);
+ if(existing&&(readState(existing.id).generation??0)===(remote.generation??0)){
+  if(existing.id!==active()){window.hfProfiles19.switchTo(existing.id);return;}
+  localStorage.setItem(autoKey(existing.id),'1');await sync(existing.id);return;
+ }
+ if(m.profiles.length>=12)throw Error('Osiągnięto limit profili na urządzeniu.');
+ if(existing&&!confirm('Zachować stary postęp jako profil lokalny i pobrać przywróconą wersję jako osobny profil?'))return;
+ const id='sync-'+crypto.randomUUID(),records=C.materialize(remote.snapshot.data.records),updates={};
+ for(const[k,v]of Object.entries(records))updates['hf18:p:'+id+':'+k]=v;
+ updates[key(id)]=JSON.stringify({remoteId,generation:remote.generation??0,metadataVersion:remote.metadataVersion??0,base:remote.snapshot.data.records,revision:remote.revision,pending:null,lastSync:Date.now()});
  updates[autoKey(id)]='1';
- updates['hf18:meta']=JSON.stringify({...m,active:id,profiles:[...m.profiles,{id,name:remote.name+' · Rodzina',createdAt:new Date().toISOString()}]});S.commit(localStorage,updates);location.reload();
-});
+ if(existing){updates[key(existing.id)]=null;updates[autoKey(existing.id)]=null;}
+ updates['hf18:meta']=JSON.stringify({...m,active:id,profiles:[...m.profiles.map(p=>p.id===existing?.id?{...p,name:p.name.slice(0,20)+' (lokalny)'}:p),
+  {id,name:remote.name,avatar:remote.avatar||'🦊',createdAt:new Date().toISOString()}]});
+ S.commit(localStorage,updates);location.reload();
+}
+const choices=node('div');choices.id='fs41ProfileChoices';$('Download').after(choices);
+$('Download').onclick=()=>action(async()=>{
+ const rows=await listRemote();choices.replaceChildren();
+ if(rows===null){await downloadProfile(REMOTE);return;}
+ const available=rows.filter(p=>p.archived_at===null);
+ if(!available.length){status('Rodzic nie udostępnił jeszcze profilu do pobrania.');return;}
+ status('Wybierz profil, którego chcesz używać na tym urządzeniu.');
+ for(const p of available){
+  const existing=meta().profiles.find(x=>linkedId(x.id)===p.id);
+  const current=existing&&(readState(existing.id).generation??0)===p.generation;
+  const b=node('button',(current?'Otwórz: ':'Pobierz: ')+p.name);b.type='button';
+  b.onclick=()=>action(()=>downloadProfile(p.id),false);choices.append(b);
+ }
+},false);
+window.hf41Profiles={
+ localState:readState,
+ clearDeviceLink:id=>({[key(id)]:null,[autoKey(id)]:null,[initKeyFor(id)]:null,[backupKey(id)]:null}),
+ async family(){
+  const me=await request('/v1/me');if(me.device.role!=='parent')throw Error('Listę rodzinną w panelu zmienia urządzenie rodzica.');
+  const rows=await listRemote();if(!rows)throw Error('Serwer nie obsługuje jeszcze niezależnych profili.');return rows;
+ },
+ updateFamily:(id,data)=>request('/v1/learning-profiles/'+id,'POST',data)
+};
 $('Sync').onclick=()=>action(()=>sync(active()));
-$('History').onclick=()=>action(async()=>{const list=$('Versions');list.replaceChildren();const result=await request('/v1/profiles/'+REMOTE+'/history');if(!result.versions.length){status('Nie ma jeszcze wcześniejszych wersji. Kopia powstanie przy pierwszej zmianie wspólnego postępu.');return;}for(const v of result.versions){const button=node('button','Pobierz kopię wersji '+v.revision);button.onclick=()=>action(async()=>{const r=readRemote(await request('/v1/profiles/'+REMOTE+'/history/'+v.revision)),blob=new Blob([JSON.stringify(exportBackup(C.materialize(r.snapshot.data.records),'Franek — kopia wersji '+v.revision),null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=node('a');a.href=url;a.download='hiszpanski-franka-sync-kopia-'+v.revision+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);status('Pobrano kopię. Jej import doda nowy profil.');},false);list.append(button);}status('Poprzednie wersje można pobrać bez zmiany bieżących danych.');},false);
+$('History').onclick=()=>action(async()=>{const list=$('Versions');list.replaceChildren();const result=await request('/v1/profiles/'+linkedId(active())+'/history');if(!result.versions.length){status('Nie ma jeszcze wcześniejszych wersji. Kopia powstanie przy pierwszej zmianie wspólnego postępu.');return;}for(const v of result.versions){const button=node('button','Pobierz kopię wersji '+v.revision);button.onclick=()=>action(async()=>{const r=readRemote(await request('/v1/profiles/'+linkedId(active())+'/history/'+v.revision)),blob=new Blob([JSON.stringify(exportBackup(C.materialize(r.snapshot.data.records),'Franek — kopia wersji '+v.revision),null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=node('a');a.href=url;a.download='hiszpanski-franka-sync-kopia-'+v.revision+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);status('Pobrano kopię. Jej import doda nowy profil.');},false);list.append(button);}status('Poprzednie wersje można pobrać bez zmiany bieżących danych.');},false);
 $('Auto').onchange=()=>{
  const enabled=$('Auto').checked;
  if(enabled&&!readState(active())){$('Auto').checked=false;status('Najpierw połącz profil nauki.');return;}
@@ -5640,10 +5731,11 @@ $('Backup').onclick=()=>{
 function onboarding(){
  refresh();const linked=!!readState(active());
  let parent=false;try{parent=JSON.parse(localStorage.getItem('family-sync-pilot37')||'null')?.role==='parent';}catch{}
- $('Publish').hidden=linked||!parent;$('Download').hidden=linked;
+ $('Publish').hidden=linked||!parent;$('Download').hidden=false;
  $('Backup').hidden=linked;$('Confirm').closest('label').hidden=linked;
  $('Auto').closest('p').hidden=!linked;$('Sync').hidden=!linked;$('History').hidden=!linked||!parent;
- if(!linked)status(parent?'Na pierwszym iPhonie zapisz kopię i udostępnij aktualny profil. Na nowym urządzeniu pobierz istniejący wspólny profil.':'Pobierz wspólny profil. Zachowamy istniejące profile na tym urządzeniu.');
+ choices.replaceChildren();
+ if(!linked)status(parent?'Aby udostępnić aktywny profil, zapisz jego kopię i potwierdź wybór. Możesz też pobrać istniejący profil.':'Wybierz profil do pobrania. Inne profile zachowają swój postęp.');
 }
 document.addEventListener('family-device-ready',onboarding);
 document.addEventListener('family-device-joined',()=>{
@@ -5657,6 +5749,120 @@ document.getElementById('fs37Launch')?.addEventListener('click',refresh);refresh
 })();
 </script>
 <!-- Family Sync learning UI END -->
+<style>
+#s41ProfileManager{margin:1rem 0;padding:12px;border:1px solid #dce3ec;border-radius:14px}
+#s41ProfileManager summary{cursor:pointer;font-weight:750}
+#s41ProfileManager select,#s41ProfileManager input{min-width:0;max-width:100%}
+.s41-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.s41-row label{display:grid;gap:4px}
+#fs41ProfileChoices{display:grid;gap:8px}
+#fs41ProfileChoices:empty{display:none}
+</style>
+<script>
+(()=>{
+'use strict';
+const $=id=>document.getElementById(id);
+const avatars=['🦊','⚽','🐯','🦁','🐼','🦄','🚀','🌟','🐸','🐨'];
+const api=window.hfProfiles19;
+const el=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e};
+function button(text,fn){const b=el('button',text);b.type='button';b.onclick=fn;return b}
+function init(){
+ const dashboard=$('hf192dashboard');
+ if(!dashboard||!api)return;
+ const panel=el('details');panel.id='s41ProfileManager';
+ panel.innerHTML='<summary>Zarządzaj profilami</summary><p id="s41ProfileStatus" role="status"></p><h3>Na tym urządzeniu</h3><label for="s41LocalProfile">Wybierz profil</label> <select id="s41LocalProfile"></select><div id="s41LocalActions"></div><h3>Profile rodzinne</h3><p class="hf192-muted">Urządzenie rodzica może zmieniać dane profili rodzinnych i przenosić je do archiwum. Na innych urządzeniach profile wybierasz w „Urządzenia i synchronizacja”.</p><div id="s41FamilyActions"></div>';
+ dashboard.prepend(panel);
+ const local=$('s41LocalProfile'),status=$('s41ProfileStatus');
+ let busy=false;
+ function guarded(fn){
+  return async()=>{
+   if(busy||sessionStorage.getItem('hf192:unlocked')!=='yes'||dashboard.hidden||!panel.getClientRects().length)return;
+   busy=true;status.textContent='';
+   try{await fn()}catch(e){status.textContent=e.status===409?'Profil zmienił się w innej aplikacji. Odśwież listę.':e.message}
+   finally{busy=false}
+  };
+ }
+ function form(host,profile,save){
+  const group=el('div');group.className='s41-row';
+  const name=el('input');name.maxLength=30;name.value=profile.name;
+  const nameLabel=el('label','Imię');nameLabel.append(name);
+  const choices=el('select');
+  for(const avatar of avatars)choices.add(new Option(avatar,avatar));
+  choices.value=avatars.includes(profile.avatar)?profile.avatar:'🦊';
+  const avatarLabel=el('label','Awatar');avatarLabel.append(choices);
+  group.append(nameLabel,avatarLabel,button('Zapisz profil',guarded(async()=>{
+   const value=name.value.trim();if(!value)throw Error('Wpisz imię profilu.');
+   await save(value,choices.value);
+  })));
+  host.append(group);
+ }
+ function currentLocal(){return api.getMeta().profiles.find(p=>p.id===local.value)}
+ function renderLocal(){
+  const profile=currentLocal(),host=$('s41LocalActions');host.replaceChildren();
+  if(!profile)return;
+  const current=api.getMeta(),linked=window.hf37IsProfileLinked?.(profile.id);
+  host.append(el('p',linked?'Profil połączony. Imię i awatar zmienisz w profilach rodzinnych.':'Profil lokalny.'));
+  if(!linked)form(host,profile,async(name,avatar)=>{
+   api.editLocalProfile(profile.id,name,avatar);location.reload();
+  });
+  const actions=el('div');actions.className='s41-row';
+  actions.append(button('Pobierz kopię profilu',guarded(()=>{
+   const current=currentLocal(),id=current.id;
+   const backup={format:'hiszpanski-franka-backup',schema:2,exportedAt:new Date().toISOString(),active:id,profiles:[current],data:{[id]:api.profileRecords(id)}};
+   const url=URL.createObjectURL(new Blob([JSON.stringify(backup,null,2)],{type:'application/json'})),a=el('a');
+   a.href=url;a.download='hiszpanski-franka-kopia-profilu.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
+  })));
+  const remove=button('Usuń z tego urządzenia',guarded(async()=>{
+   if(!navigator.locks)throw Error('Ta przeglądarka nie obsługuje bezpiecznej blokady zapisu.');
+   const id=profile.id;
+   if(!confirm('Usunąć profil „'+profile.name+'” z tej przeglądarki? Zachowaj wcześniej kopię. Profil rodzinny i pozostałe urządzenia nie zmienią się.'))return;
+   await navigator.locks.request('hf37-learning',()=>api.removeLocalProfile(id));
+   location.reload();
+  }));
+  remove.disabled=current.active===profile.id||current.profiles.length<=1;
+  if(remove.disabled)host.append(el('p','Aby usunąć ten profil, najpierw przełącz się na inny.'));
+  actions.append(remove);host.append(actions);
+ }
+ function renderOptions(){
+  const m=api.getMeta(),old=local.value;local.replaceChildren();
+  for(const profile of m.profiles)local.add(new Option(profile.name,profile.id));
+  local.value=m.profiles.some(p=>p.id===old)?old:m.active;
+  renderLocal();
+ }
+ local.onchange=renderLocal;
+ panel.addEventListener('toggle',()=>{if(panel.open)renderOptions()});
+ const familyHost=$('s41FamilyActions'),remoteRows=el('div');
+ async function reloadFamily(){
+  if(!window.hf41Profiles)throw Error('Połącz urządzenie przez Family Sync.');
+  const rows=await window.hf41Profiles.family();remoteRows.replaceChildren();
+  if(!rows.length)remoteRows.append(el('p','Brak udostępnionych profili.'));
+  for(const profile of rows){
+   const row=el('details');row.append(el('summary',profile.name+(profile.archived_at?' · archiwum':'')));
+   if(!profile.archived_at)form(row,profile,async(name,avatar)=>{
+    const saved=await window.hf41Profiles.updateFamily(profile.id,{operation:'edit',name,avatar,version:profile.version});
+    const m=api.getMeta();
+    for(const localProfile of m.profiles){
+     if(window.hf41Profiles.localState(localProfile.id)?.remoteId===saved.id)api.editLocalProfile(localProfile.id,saved.name,saved.avatar);
+    }
+    if(window.hf41Profiles.localState(m.active)?.remoteId===saved.id){location.reload();return;}
+    renderOptions();await reloadFamily();status.textContent='Zapisano profil rodzinny.';
+   });
+   const archived=!!profile.archived_at;
+   row.append(button(archived?'Przywróć profil':'Przenieś do archiwum',guarded(async()=>{
+    const message=archived?'Przywrócić profil do listy rodzinnej? Urządzenia będą mogły go ponownie pobrać.':'Przenieść „'+profile.name+'” do archiwum? Na innych urządzeniach przestanie się synchronizować. Będzie można go przywrócić.';
+    if(!confirm(message))return;
+    await window.hf41Profiles.updateFamily(profile.id,{operation:archived?'restore':'archive',version:profile.version});
+    await reloadFamily();status.textContent=archived?'Profil przywrócony.':'Profil jest w archiwum.';
+   })));
+   remoteRows.append(row);
+  }
+ }
+ familyHost.append(button('Pokaż profile rodzinne',guarded(reloadFamily)),remoteRows);
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+})();
+</script>
+
 <style id="s40Styles">
 .s15-cards{grid-template-columns:1fr}
 .s15-feature{min-height:230px}
