@@ -39,7 +39,7 @@ test('S40 — one season follows the learner from dialogues to games',async({pag
  expect(bounds[2].y).toBe(bounds[3].y);
  expect(bounds[2].y).toBeGreaterThan(bounds[0].y);
  expect(bounds[0].x).toBe(bounds[2].x);
- expect(bounds.every(({height})=>height>=44)).toBe(true);
+ expect(bounds.every(({height})=>height>=90)).toBe(true);
  const winter=seasons.getByRole('button',{name:'Invierno',exact:true});
  await winter.click();
  await expect(winter).toHaveAttribute('aria-pressed','true');

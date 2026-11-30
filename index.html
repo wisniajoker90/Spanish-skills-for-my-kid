@@ -2041,7 +2041,7 @@ window.frankaLevel14={render,definitions,weekStart};
  const seasonButtons=labels.slice(1).map((label,index)=>{
   const u=index+1,button=make('button','s40-season-tile');
   button.type='button';
-  const icon=make('span','',icons[u]),mark=make('span','s40-season-mark','✓');
+  const icon=make('span','s40-season-icon',icons[u]),mark=make('span','s40-season-mark','✓');
   icon.setAttribute('aria-hidden','true');mark.setAttribute('aria-hidden','true');
   button.append(icon,make('span','',label),mark);
   button.onclick=()=>{
@@ -5664,18 +5664,37 @@ document.getElementById('fs37Launch')?.addEventListener('click',refresh);refresh
 .s15-quick-card{min-height:84px;gap:5px;padding:14px}
 .s15-quick-card:last-child{grid-column:auto}
 .s15-quick-card small{line-height:1.35}
-.s40-season{max-width:640px;margin:0 0 14px}
-#s40SeasonLabel{display:block;margin-bottom:6px;font-size:.88rem;font-weight:750;color:#51486a}
-#s40SeasonTiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.s40-season{max-width:580px;margin:0 0 16px}
+#s40SeasonLabel{display:block;margin-bottom:8px;font-size:.88rem;font-weight:750;color:#51486a}
+#s40SeasonTiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
 #s15Seasons button.s40-season-tile{
- display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px;
- min-height:44px;min-width:0;padding:6px 9px;border:2px solid #e0dcef;border-radius:12px;
- background:white;color:#302458;text-align:left;font:inherit;font-weight:700;overflow-wrap:anywhere
+ --tile-ink:#542c17;--tile-accent:#a04b23;--tile-border:#e9be92;--tile-light:#fff4e7;--tile-shade:#fcd5b5;
+ position:relative;isolation:isolate;overflow:hidden;display:grid;align-content:space-between;justify-items:start;
+ gap:5px;min-height:90px;min-width:0;padding:9px 12px;border:2px solid var(--tile-border);border-radius:16px;
+ background:linear-gradient(135deg,var(--tile-light),var(--tile-shade));color:var(--tile-ink);
+ box-shadow:0 2px 4px #38274b0e;text-align:left;font:inherit;font-size:1rem;font-weight:800;overflow-wrap:anywhere
 }
-#s15Seasons button.s40-season-tile[aria-pressed=true]{border-color:#6854d0;background:#efebff;color:#392887}
-.s40-season-mark{visibility:hidden}
+#s15Seasons button.s40-season-tile:nth-child(2){
+ --tile-ink:#173b66;--tile-accent:#315f9b;--tile-border:#bfd7f2;--tile-light:#f3faff;--tile-shade:#cde3fc
+}
+#s15Seasons button.s40-season-tile:nth-child(3){
+ --tile-ink:#244a30;--tile-accent:#407553;--tile-border:#bfdcc2;--tile-light:#f3fced;--tile-shade:#d4ead2
+}
+#s15Seasons button.s40-season-tile:nth-child(4){
+ --tile-ink:#594010;--tile-accent:#946313;--tile-border:#edd388;--tile-light:#fffbea;--tile-shade:#ffea9f
+}
+#s15Seasons button.s40-season-tile::before{
+ content:"";position:absolute;z-index:-1;top:17px;right:-24px;width:102px;height:102px;border-radius:50%;
+ background:#ffffff54;box-shadow:0 0 0 12px #ffffff36;pointer-events:none
+}
+#s15Seasons button.s40-season-tile[aria-pressed=true]{border-color:var(--tile-accent);box-shadow:0 0 0 1px var(--tile-accent)}
+.s40-season-icon{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:#ffffffa6;font-size:24px;line-height:1}
+.s40-season-mark{
+ visibility:hidden;position:absolute;top:9px;right:9px;display:grid;place-items:center;
+ width:21px;height:21px;border-radius:50%;background:var(--tile-accent);color:white;font-size:.75rem
+}
 .s40-season-tile[aria-pressed=true] .s40-season-mark{visibility:visible}
-@media(min-width:650px){#s40SeasonTiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(min-width:650px){#s15Seasons button.s40-season-tile{min-height:100px}}
 #s40DialogContext{margin:8px 0 12px;color:#51486a}
 #s15Learning[data-mode="dialogues"] :is(.s10-learning-path,#s8JourneySummary,#hf203Checkpoints,#s15TestSlot,#s15ContinueSlot,#uxChooser),
 #s15Learning[data-mode="car"] :is(.s15-sectionhead,#s15Seasons,.s15-seg,#s15ContinueSlot,#s15TestSlot),
