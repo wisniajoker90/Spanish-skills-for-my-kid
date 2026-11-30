@@ -82,3 +82,9 @@ PROD-01 i PROD-02: PASS użytkownika. Dwukierunkowe przyrosty wyników i offline
 - Postępy mają wspólną galerię odznak i pucharów. „Dla rodzica” prowadzi do wyników, urządzeń i kopii. Profil pokazuje stan lokalny lub połączony, a komunikaty offline odróżniają zapis lokalny od potwierdzenia serwera.
 - Wybór równolegle synchronizowanych profili, usuwanie i archiwizacja pozostają w PROF-01–04. Rozmowy sezonowe do zaliczenia pozostają na ścieżce zgodnie z wcześniejszym ustaleniem.
 - Testy automatyczne obejmują Chromium i symulowany odsłuch. Weryfikacja dźwięku oraz odbiór na fizycznych urządzeniach są osobnym etapem.
+
+### Odbiór na iPhonie i poprawka wyboru sezonu
+
+- S40-M01: PASS.
+- S40-M02: dialog, samoocena i zachowanie sezonu między zakładkami ocenione jako PASS. Uwaga do wyboru sezonu.
+- W odpowiedzi na uwagę zastąpiono listę czterema kafelkami 2×2 na telefonie. Aktywny sezon ma obramowanie i znacznik ✓. Ocena wygody nowego wyboru pozostaje do potwierdzenia na iPhonie.
