@@ -87,4 +87,5 @@ PROD-01 i PROD-02: PASS użytkownika. Dwukierunkowe przyrosty wyników i offline
 
 - S40-M01: PASS.
 - S40-M02: dialog, samoocena i zachowanie sezonu między zakładkami ocenione jako PASS. Uwaga do wyboru sezonu.
-- W odpowiedzi na uwagę zastąpiono listę czterema kafelkami 2×2 na telefonie. Aktywny sezon ma obramowanie i znacznik ✓. Ocena wygody nowego wyboru pozostaje do potwierdzenia na iPhonie.
+- W odpowiedzi na uwagę zastąpiono listę czterema kafelkami 2×2 na telefonie. Aktywny sezon ma obramowanie i znacznik ✓. Użytkownik potwierdził wygodę tego wyboru na iPhonie.
+- S40-M03: PASS. Zgodnie z uwagą powiększono kafelki 2×2 oraz dodano indywidualną kolorystykę, większe ikony i znacznik wyboru.
