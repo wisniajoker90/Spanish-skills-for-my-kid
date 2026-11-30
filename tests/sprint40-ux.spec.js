@@ -40,6 +40,9 @@ test('S40 — one season follows the learner from dialogues to games',async({pag
  expect(bounds[2].y).toBeGreaterThan(bounds[0].y);
  expect(bounds[0].x).toBe(bounds[2].x);
  expect(bounds.every(({height})=>height>=90)).toBe(true);
+ const mobile=await seasons.boundingBox();
+ expect(mobile.x).toBeLessThanOrEqual(9);
+ expect(mobile.x+mobile.width).toBeGreaterThanOrEqual(311);
  const winter=seasons.getByRole('button',{name:'Invierno',exact:true});
  await winter.click();
  await expect(winter).toHaveAttribute('aria-pressed','true');
@@ -56,6 +59,15 @@ test('S40 — one season follows the learner from dialogues to games',async({pag
  await page.locator('.s40-letter-options > summary').click();
  await expect(page.locator('#juniorMode')).toBeVisible();
  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(322);
+ await page.setViewportSize({width:1280,height:900});
+ const desktop=await seasons.evaluate(group=>{
+  const {left,right}=group.getBoundingClientRect();
+  const learning=group.closest('#s15Learning').getBoundingClientRect();
+  return {leftInset:left-learning.left,rightInset:learning.right-right,width:right-left};
+ });
+ expect(desktop.leftInset).toBeCloseTo(0,0);
+ expect(desktop.rightInset).toBeCloseTo(0,0);
+ expect(desktop.width).toBeGreaterThan(900);
 });
 
 test('S40 — parked quiz is visible, leaves car controls intact and closes on navigation',async({page})=>{
