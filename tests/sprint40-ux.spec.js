@@ -28,11 +28,27 @@ test('S40 — one season follows the learner from dialogues to games',async({pag
  await page.getByRole('tab',{name:'Dialogi'}).click();
  await expect(page.locator('#s10Steps')).toBeHidden();
  await expect(page.locator('#hf203Checkpoints')).toBeHidden();
- await page.getByLabel('Sezon',{exact:true}).selectOption('2');
+ const seasons=page.getByRole('group',{name:'Sezon',exact:true});
+ const tiles=seasons.getByRole('button');
+ await expect(tiles).toHaveCount(4);
+ const bounds=await tiles.evaluateAll(buttons=>buttons.map(button=>{
+  const {x,y,height}=button.getBoundingClientRect();
+  return {x,y,height};
+ }));
+ expect(bounds[0].y).toBe(bounds[1].y);
+ expect(bounds[2].y).toBe(bounds[3].y);
+ expect(bounds[2].y).toBeGreaterThan(bounds[0].y);
+ expect(bounds[0].x).toBe(bounds[2].x);
+ expect(bounds.every(({height})=>height>=44)).toBe(true);
+ const winter=seasons.getByRole('button',{name:'Invierno',exact:true});
+ await winter.click();
+ await expect(winter).toHaveAttribute('aria-pressed','true');
+ await expect(seasons.locator('[aria-pressed="true"]')).toHaveCount(1);
  await expect(page.locator('#uxLearningStage')).toBeVisible();
  await expect(page.locator('#uxStageTitle')).toContainText('Invierno');
  await expect.poll(()=>page.evaluate(k=>frankaStore.getItem(k),pathKey)).toBe(null);
  await page.getByRole('tab',{name:'Gry'}).click();
+ await expect(winter).toHaveAttribute('aria-pressed','true');
  await expect(page.locator('#epicUnit')).toHaveValue('2');
  await expect(page.locator('#epicUnit')).toBeHidden();
  await expect(page.locator('#juniorMode')).toBeHidden();

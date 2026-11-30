@@ -2020,7 +2020,7 @@ window.frankaLevel14={render,definitions,weekStart};
  const activeGreetingProfile=window.hfProfiles19?.getMeta?.();const activeGreetingName=activeGreetingProfile?.profiles?.find(p=>p.id===activeGreetingProfile.active)?.name||'Uczeń';const greetingNode=today.querySelector('#s15GreetingName');if(greetingNode)greetingNode.textContent=activeGreetingName;
  const learning=make('section','s15-view s15-learning-zone');learning.id='s15Learning';learning.dataset.mode='lessons';learning.setAttribute('aria-label','Nauka');
  learning.innerHTML=`<div class="s15-sectionhead"><div><span class="s15-heading-overline">TWOJA PRZYGODA</span><h1>Nauka</h1></div></div>
- <div id="s15Seasons" class="s40-season"><label for="s40Season">Sezon</label><select id="s40Season"></select></div>
+ <div id="s15Seasons" class="s40-season" role="group" aria-labelledby="s40SeasonLabel"><span id="s40SeasonLabel">Sezon</span><div id="s40SeasonTiles"></div></div>
  <div class="s15-seg" role="tablist" aria-label="Typ nauki"><button type="button" data-s15-mode="lessons" role="tab" aria-selected="true">▤ &nbsp; Lekcje</button><button type="button" data-s15-mode="games" role="tab" aria-selected="false">🎮 &nbsp; Gry</button><button type="button" data-s15-mode="dialogues" role="tab" aria-selected="false">☏ &nbsp; Dialogi</button></div>
  <p id="s40DialogContext" hidden></p><div id="s15LearnContent"></div><div id="s15GamesSlot"></div><div id="s15CarSlot"></div><div id="s15TestSlot"></div><div id="s15ContinueSlot"></div>`;
  const progress=make('section','s15-view s15-progress-content');progress.id='s15Progress';progress.setAttribute('aria-label','Postępy');
@@ -2037,14 +2037,23 @@ window.frankaLevel14={render,definitions,weekStart};
  const footer=learnArea.querySelector('footer');if(footer)progress.querySelector('#s15ParentSlot').append(footer);
  if(oldHome)oldHome.hidden=true;if(oldWork)oldWork.hidden=false;if(learnArea)learnArea.hidden=false;
  const labels=['','Otoño','Invierno','Primavera','Verano'],icons=['','🍁','⛄','🌷','☀️'];
- const seasonPicker=$('s40Season');
- for(let u=1;u<=4;u++)seasonPicker.add(new Option(icons[u]+' '+labels[u],String(u)));
- seasonPicker.onchange=()=>{
-  if(!$('epicStage').hidden&&learning.dataset.mode==='games')$('epicExit').click();
-  pick(Number(seasonPicker.value));
-  if(learning.dataset.mode==='dialogues')go('dialogues',{focus:false});
-  if(learning.dataset.mode==='games')go('games',{focus:false});
- };
+ const seasonTiles=$('s40SeasonTiles');
+ const seasonButtons=labels.slice(1).map((label,index)=>{
+  const u=index+1,button=make('button','s40-season-tile');
+  button.type='button';
+  const icon=make('span','',icons[u]),mark=make('span','s40-season-mark','✓');
+  icon.setAttribute('aria-hidden','true');mark.setAttribute('aria-hidden','true');
+  button.append(icon,make('span','',label),mark);
+  button.onclick=()=>{
+   if(button.getAttribute('aria-pressed')==='true')return;
+   if(!$('epicStage').hidden&&learning.dataset.mode==='games')$('epicExit').click();
+   pick(u);
+   if(learning.dataset.mode==='dialogues')go('dialogues',{focus:false});
+   if(learning.dataset.mode==='games')go('games',{focus:false});
+  };
+  seasonTiles.append(button);
+  return button;
+ });
  let view='today',mode='lessons';
  function viewTo(next){
   if(next!=='learning'&&view==='learning'&&mode==='dialogues')window.dispatchEvent(new Event('franka:junior-leave'));
@@ -2061,7 +2070,8 @@ window.frankaLevel14={render,definitions,weekStart};
   const goal=$('s15TodayGoal'),source=$('s14Next')?.querySelector('strong');
   goal.textContent=source?.textContent||'';
   goal.hidden=!source;
-  seasonPicker.value=$('uxUnit')?.value||'1';
+  const selected=Number($('uxUnit')?.value)||1;
+  seasonButtons.forEach((button,index)=>button.setAttribute('aria-pressed',String(selected===index+1)));
  }
  function refreshProgress(){const b=read('hiszpanskiFrankaLevel14V1').badges||{};const total=Object.keys(b).length;$('s15BadgeTotal').textContent=`${total}/6`;const nums=[1,2,3,4].map(i=>stats(i));$('s15SeasonDone').textContent=String(nums.reduce((v,x)=>v+x.done,0));let cups=0;const states=read('hiszpanskiFrankaPath10V2');for(let i=1;i<=4;i++){const stages=window.frankaPath10?.stages?.(i)||[];if(stages.some(s=>s.kind==='finale'&&states[i]?.[s.id]?.done||s.id==='finale-v1'&&states[i]?.[s.id]?.done))cups++} // Alternative verified trophy DOM after render.
  const domCups=$('s14Trophies')?.querySelectorAll('.s14-trophy');if(domCups?.length)cups=[...domCups].filter(x=>x.textContent.includes('🏆')).length;$('s15CupTotal').textContent=`${cups}/4`}
@@ -5654,8 +5664,18 @@ document.getElementById('fs37Launch')?.addEventListener('click',refresh);refresh
 .s15-quick-card{min-height:84px;gap:5px;padding:14px}
 .s15-quick-card:last-child{grid-column:auto}
 .s15-quick-card small{line-height:1.35}
-.s40-season{display:flex;align-items:center;gap:12px;margin:0 0 12px;font-weight:750}
-.s40-season select{min-height:44px;min-width:0;padding:8px 12px;border:1px solid #d9d3ef;border-radius:12px;background:white;color:#302458;font:inherit}
+.s40-season{max-width:640px;margin:0 0 14px}
+#s40SeasonLabel{display:block;margin-bottom:6px;font-size:.88rem;font-weight:750;color:#51486a}
+#s40SeasonTiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#s15Seasons button.s40-season-tile{
+ display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px;
+ min-height:44px;min-width:0;padding:6px 9px;border:2px solid #e0dcef;border-radius:12px;
+ background:white;color:#302458;text-align:left;font:inherit;font-weight:700;overflow-wrap:anywhere
+}
+#s15Seasons button.s40-season-tile[aria-pressed=true]{border-color:#6854d0;background:#efebff;color:#392887}
+.s40-season-mark{visibility:hidden}
+.s40-season-tile[aria-pressed=true] .s40-season-mark{visibility:visible}
+@media(min-width:650px){#s40SeasonTiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
 #s40DialogContext{margin:8px 0 12px;color:#51486a}
 #s15Learning[data-mode="dialogues"] :is(.s10-learning-path,#s8JourneySummary,#hf203Checkpoints,#s15TestSlot,#s15ContinueSlot,#uxChooser),
 #s15Learning[data-mode="car"] :is(.s15-sectionhead,#s15Seasons,.s15-seg,#s15ContinueSlot,#s15TestSlot),
