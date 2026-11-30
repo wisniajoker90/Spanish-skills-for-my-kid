@@ -65,6 +65,11 @@ jobs:
       - name: Verify Sprint 40 navigation, offline copy and parked quiz
         run: npx playwright test tests/sprint40-ux.spec.js --forbid-only --reporter=list --output=test-results/sprint40
 
+      - name: Verify independent profiles and backward compatibility
+        run: |
+          node --test family-sync/sprint41/worker.test.mjs
+          npx playwright test tests/sprint41-profiles.spec.js --forbid-only --reporter=list --output=test-results/sprint41
+
       # No modifications to index.html/tests. A controlled, intentional failure
       # proves the release gate blocks publishing even when all 96 tests pass.
       - name: Manual negative gate test - deliberately block deployment

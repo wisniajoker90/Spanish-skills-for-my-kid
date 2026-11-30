@@ -1,0 +1,128 @@
+'use strict';
+const {test,expect}=require('@playwright/test');
+const {DatabaseSync}=require('node:sqlite');
+const {readFileSync}=require('node:fs');
+const path=require('node:path');
+const {ready,progressKey}=require('./helpers');
+const PROD='https://franka-family-sync.wisniajoker90.workers.dev';
+const TEST='https://franka-family-sync-test.wisniajoker90.workers.dev';
+const legacy='00000000-0000-4000-8000-000000000037';
+const token={parent:'11'.repeat(32),learner:'22'.repeat(32)};
+const fixtures=path.join(__dirname,'../family-sync/sprint41');
+
+async function openParent(page){
+ await page.locator('button[data-s15-view=progress]').click();
+ const parent=page.locator('.s15-parentfold>summary');
+ if(!await parent.evaluate(s=>s.parentElement.open))await parent.click();
+ await page.locator('#s40ParentResults').click();
+ if(await page.locator('#hf192NewPin').isVisible()){
+  await page.locator('#hf192NewPin').fill('1467');
+  await page.locator('#hf192RepeatPin').fill('1467');
+  await page.locator('#hf192SetPin').click();
+ }
+ await expect(page.locator('#hf192dashboard')).toBeVisible();
+ await page.getByText('Zarządzaj profilami',{exact:true}).click();
+}
+async function openSync(page){
+ await page.locator('button[data-s15-view=progress]').click();
+ const parent=page.locator('.s15-parentfold>summary');
+ if(!await parent.evaluate(s=>s.parentElement.open))await parent.click();
+ await page.locator('#fs37Launch').click();
+}
+function sqliteFixture(){
+ const raw=new DatabaseSync(':memory:');
+ raw.exec(readFileSync(path.join(fixtures,'schema.sql'),'utf8'));
+ const family='family-production';
+ raw.prepare('INSERT INTO families VALUES(?,?)').run(family,1);
+ for(const [role,key] of Object.entries(token)){
+  const digest=require('node:crypto').createHash('sha256').update(key).digest('hex');
+  raw.prepare('INSERT INTO devices(id,family_id,name,role,token_hash,created_at) VALUES(?,?,?,?,?,?)').run(role,family,role,role,digest,1);
+ }
+ const snapshot={schema:1,data:{kind:'learning-v1',originId:'legacy-s41',applied:[],records:{[progressKey]:JSON.stringify({points:108})}}};
+ raw.prepare('INSERT INTO profiles(id,family_id,name,revision,snapshot_json,updated_at) VALUES(?,?,?,?,?,?)').run(legacy,family,'Franek TEST',1,JSON.stringify(snapshot),1);
+ function prepare(sql,values=[]){
+  return {sql,values,bind(...v){return prepare(sql,v)},async first(){return raw.prepare(sql).get(...values)||null},
+   async all(){return {results:raw.prepare(sql).all(...values)}},
+   async run(){return {meta:{changes:Number(raw.prepare(sql).run(...values).changes)}}}};
+ }
+ const env={SYNC_ENABLED:'true',FAMILY_SETUP_KEY:'fictional-sprint41-test-key-00000000',DB:{prepare,async batch(statements){
+  raw.exec('BEGIN');try{const results=statements.map(x=>({meta:{changes:Number(raw.prepare(x.sql).run(...x.values).changes)}}));raw.exec('COMMIT');return results}
+  catch(e){raw.exec('ROLLBACK');throw e}
+ }}};
+ return {raw,env};
+}
+async function connect(context,role,fixture){
+ const {default:productionWorker}=await import('../family-sync/sprint41/worker.mjs');
+ const {default:testWorker}=await import('../family-sync/sprint41/worker-test.mjs');
+ await context.addInitScript(({role,key,legacy,progressKey})=>{
+  if(localStorage.getItem('s41:fixture'))return;
+  localStorage.setItem('s41:fixture','1');
+  for(const deviceKey of ['family-sync-production37','family-sync-pilot37'])localStorage.setItem(deviceKey,JSON.stringify({token:key,role,name:role,events:[],pending:[]}));
+  if(role==='parent'){
+   const profile='franek',base={[progressKey]:JSON.stringify({points:108})};
+   localStorage.setItem('hf18:meta',JSON.stringify({schema:1,active:profile,profiles:[{id:profile,name:'Franek TEST'}]}));
+   localStorage.setItem('hf18:p:'+profile+':'+progressKey,base[progressKey]);
+   for(const prefix of ['hf37','hf37prod'])localStorage.setItem(prefix+':learning:'+profile,JSON.stringify({remoteId:legacy,revision:1,base,pending:null}));
+  }
+ },{role,key:token[role],legacy,progressKey});
+ for(const origin of [PROD,TEST])await context.route(origin+'/**',async route=>{
+  const q=route.request(),url=new URL(q.url()),headers=new Headers(await q.allHeaders());
+  const worker=origin===PROD?productionWorker:testWorker;
+  headers.set('Origin',origin===PROD?'https://wisniajoker90.github.io':'https://hiszpanski-franka-test.pages.dev');
+  const response=await worker.fetch(new Request(origin+url.pathname+url.search,{headers,method:q.method(),body:q.postDataBuffer()||undefined}),fixture.env);
+  const responseHeaders=Object.fromEntries(response.headers);
+  responseHeaders['access-control-allow-origin']='*';
+  await route.fulfill({status:response.status,headers:responseHeaders,body:Buffer.from(await response.arrayBuffer())});
+ });
+}
+test('PIN panel edits and removes an inactive local profile without changing Franek’s results',async({page})=>{
+ await ready(page);
+ await page.evaluate(k=>{frankaStore.setItem(k,JSON.stringify({points:24}));hfProfiles19.createProfile('Próba','🐼')},progressKey);
+ await page.waitForLoadState();
+ await page.waitForFunction(()=>window.hfProfiles19?.getMeta().profiles.length===2);
+ const testId=await page.evaluate(()=>hfProfiles19.getMeta().active);
+ await page.evaluate(()=>hfProfiles19.switchTo('franek'));
+ await page.waitForLoadState();
+ await page.waitForFunction(()=>window.hfProfiles19?.getMeta().active==='franek');
+ await openParent(page);
+ await page.locator('#s41LocalProfile').selectOption(testId);
+ await page.locator('#s41LocalActions').getByLabel('Imię').fill('Zmieniony');
+ await Promise.all([page.waitForEvent('load'),page.getByRole('button',{name:'Zapisz profil'}).click()]);
+ await expect.poll(()=>page.evaluate(()=>hfProfiles19.getMeta().profiles.at(-1).name)).toBe('Zmieniony');
+ await openParent(page);
+ await page.locator('#s41LocalProfile').selectOption(testId);
+ page.once('dialog',d=>d.accept());
+ await Promise.all([page.waitForEvent('load'),page.getByRole('button',{name:'Usuń z tego urządzenia'}).click()]);
+ await expect.poll(()=>page.evaluate(()=>hfProfiles19.getMeta().profiles.length)).toBe(1);
+ expect(await page.evaluate(k=>JSON.parse(frankaStore.getItem(k)).points,progressKey)).toBe(24);
+});
+test('two devices choose separate profiles and update only the selected remote record',async({page,context,browser,baseURL})=>{
+ const fixture=sqliteFixture();
+ await connect(context,'parent',fixture);
+ await ready(page);
+ await page.evaluate(()=>hfProfiles19.createProfile('Michał TEST','⚽'));
+ await page.waitForLoadState();
+ await page.waitForFunction(()=>window.hfProfiles19?.getMeta().active!=='franek' && !!window.frankaStore);
+ await page.evaluate(k=>frankaStore.setItem(k,JSON.stringify({points:27})),progressKey);
+ await openSync(page);
+ await page.locator('#fs37LearningConfirm').check();
+ await Promise.all([page.waitForEvent('load'),page.locator('#fs37LearningPublish').click()]);
+ await expect.poll(()=>page.evaluate(()=>!!window.hf37IsProfileLinked?.(hfProfiles19.getMeta().active))).toBe(true);
+ const secondary=await browser.newContext({baseURL});
+ try{
+  await connect(secondary,'learner',fixture);
+  const other=await secondary.newPage();
+  await ready(other);await openSync(other);
+  await other.locator('#fs37LearningDownload').click();
+  await expect(other.getByRole('button',{name:'Pobierz: Franek TEST'})).toBeVisible();
+  await Promise.all([other.waitForEvent('load'),other.getByRole('button',{name:'Pobierz: Michał TEST'}).click()]);
+  await expect.poll(()=>other.evaluate(k=>JSON.parse(frankaStore.getItem(k)||'{}').points,progressKey)).toBe(27);
+  await other.evaluate(k=>frankaStore.setItem(k,JSON.stringify({points:29})),progressKey);
+  await openSync(other);
+  await other.locator('#fs37LearningSync').click();
+  await expect.poll(()=>{
+   const rows=fixture.raw.prepare("SELECT name,snapshot_json FROM profiles").all();
+   return Object.fromEntries(rows.map(row=>[row.name,JSON.parse(JSON.parse(row.snapshot_json).data.records[progressKey]).points]));
+  }).toEqual({'Franek TEST':108,'Michał TEST':29});
+ }finally{await secondary.close();fixture.raw.close()}
+});
