@@ -16,13 +16,13 @@
 - Ta lista jest backlogiem zgłoszeń; nie stanowi odtworzenia całego historycznego backlogu projektu.
 
 ## PROF-01 — zarządzanie profilami
-- Zgłoszenie: Michał, 27.11.2026. Status: backlog; proponowany Sprint 41.
+- Zgłoszenie: Michał, 27.11.2026. Status: Sprint 41, do odbioru.
 - Lista profili, nazwa, awatar, aktywny profil, stan lokalny/połączony i urządzenia.
 - Edycja nazwy nie zmienia tożsamości profilu; przełączenie nie miesza wyników.
 - Akcje administracyjne dostępne w części rodzica.
 
 ## PROF-02 — usuwanie i archiwizacja profilu
-- Status: backlog, wymaga wspólnego projektu z PROF-03.
+- Status: Sprint 41, usuwanie lokalne i odwracalne archiwum rodzinne do odbioru. Trwałe usuwanie z serwera do osobnej decyzji.
 - Odróżnić „Usuń z tego urządzenia” od „Usuń profil z rodziny”.
 - Przed lokalnym usunięciem wykryć niewysłany postęp; zapewnić synchronizację lub kopię.
 - Preferować odwracalną archiwizację; dopiero osobna, wyraźna decyzja o trwałym usunięciu.
@@ -33,8 +33,8 @@
 - Odbiór na fikcyjnych profilach; bez eksperymentów na postępie Franka.
 
 ## PROF-03 — niezależna synchronizacja wielu profili
-- Status: backlog; wysoki priorytet przed podłączeniem kolejnej osoby.
-- Obecna wersja synchronizuje jeden wspólny profil nauki na rodzinę.
+- Status: Sprint 41, do odbioru po aktualizacji Workera TEST.
+- Sprint 40 obsługuje jeden połączony profil nauki na rodzinę. Sprint 41 rozszerza model przy zachowaniu jego identyfikatora.
 - Docelowo trwały zdalny identyfikator każdego profilu; osobne wyniki, kolejki zmian, nagrody i historia.
 - Urządzenie parowane z rodziną raz; wybór profili dostępnych na urządzeniu.
 - Nigdy nie scalać automatycznie po nazwie; nazwy mogą się powtarzać.
