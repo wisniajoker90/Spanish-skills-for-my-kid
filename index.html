@@ -2871,16 +2871,26 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  function finish(){const area=$('hf23Body');area.replaceChildren();const pct=answered?Math.round(correct/answered*100):0;area.append(el('h3',`🏆 Brawo, ${profile()}!`),el('p',`Poprawne odpowiedzi: ${correct}/${answered} (${pct}%).`),el('p',pct>=85?'Świetnie! Kolejna powtórka może być trochę trudniejsza.':pct<55?'Ćwiczymy spokojnie — następnym razem więcej znanych słówek.':'Dobra praca! Warto wrócić do trudniejszych słówek.'));
   $('hf23Counter').textContent='Sesja ukończona';$('hf23Progress').style.width='100%';$('hf23Next').hidden=true;
   if(!state.partial?.finished){const previous=awards(state);const today=day();state.sessions||=[];state.sessions.push({id:crypto.randomUUID(),day:today,answered,correct,level,finished:true,at:new Date().toISOString()});state.sessions=state.sessions.slice(-90);state.partial={finished:true};if(!write(state))$('hf23Feedback').textContent='⚠️ Nie udało się zapisać sesji. Sprawdź miejsce na urządzeniu.';else { $('hf23Feedback').textContent='🌟 Postęp zapisany w Twoim profilu.';const earned=awards(state).filter((a,i)=>a.ok&&!previous[i].ok).map(a=>a.name);if(earned.length)window.dispatchEvent(new CustomEvent('franka:hf24-awards-earned',{detail:{names:earned}})); }}
-  const again=el('button','Zakończ i wróć','hf23-primary');again.type='button';again.onclick=close;area.append(again);renderAwards();window.frankaLevel14?.render?.();
+  const oral=window.hf42Review;
+  // Prepare the next stage after the classic result has been stored.
+  const next=oral?.prepare();
+  if(next){
+   $('hf23Counter').textContent='Część z wyborem zakończona';
+   const speak=el('button','Dalej: Pamiętam i mówię','hf23-primary');speak.type='button';
+   speak.onclick=()=>{close();oral.open(opener);};area.append(speak);
+  }
+  const again=el('button','Zakończ i wróć',next?'secondary':'hf23-primary');
+  again.type='button';again.onclick=()=>{if(next&&!oral.skip())return;close();};area.append(again);
+  renderAwards();window.frankaLevel14?.render?.();
  }
- function open(){if(!pool().length){alert('Brak materiału do powtórek.');return}opener=document.activeElement;state=read();let resume=false;
+ function open(){if(window.hf42Review?.hasDraft()){window.hf42Review.open(document.activeElement);return;}if(!pool().length){alert('Brak materiału do powtórek.');return}opener=document.activeElement;state=read();let resume=false;
   if(state.partial&&!state.partial.finished&&Array.isArray(state.partial.items)&&state.partial.items.length){const mapped=state.partial.items.map(q=>pool().find(x=>x.u===q.u&&norm(x.es)===norm(q.es))).filter(Boolean);if(mapped.length===state.partial.items.length){questions=mapped.map((x,i)=>({...x,mode:state.partial.items[i].mode}));idx=Number(state.partial.idx)||0;answered=Number(state.partial.answered)||0;correct=Number(state.partial.correct)||0;started=Number(state.partial.started)||Date.now();level=state.partial.level||'równowaga';resume=true}}
   if(!resume){const selected=select();questions=selected.items.map((x,i)=>({...x,mode:i%3===1?'listen':'read'}));idx=0;answered=0;correct=0;started=Date.now();level=selected.level;state.partial={items:questions.map(q=>({u:q.u,es:q.es,mode:q.mode})),idx,answered,correct,started,level};write(state)}
   $('hf23Mode').textContent=level==='wsparcie'?'🌱 Spokojne utrwalanie':level==='wyzwanie'?'🚀 Małe wyzwanie':'🎯 Mądra powtórka';$('hf23Modal').classList.add('open');$('hf23Modal').setAttribute('aria-hidden','false');if(idx>=questions.length)finish();else show();$('hf23Close').focus();
  }
  function close(){if(window.speechSynthesis)try{speechSynthesis.cancel()}catch(e){}$('hf23Modal').classList.remove('open');$('hf23Modal').setAttribute('aria-hidden','true');opener?.focus?.();renderAwards()}
  function init(){if($('hf23Home'))return;const slot=$('s15Today')?.querySelector('.s15-cards')||$('s15Today');if(!slot)return;
-  const home=el('section',undefined);home.id='hf23Home';home.append(el('h3','🧠 Powtórka mistrza'),el('p','Krótka sesja z trudniejszymi i zapomnianymi słówkami. Około 5 minut, bez nowego materiału.'));const b=el('button','▶ Rozpocznij powtórkę');b.id='hf23Start';b.type='button';b.onclick=open;home.append(b,el('p','','hf23-meta'));slot.append(home);
+  const home=el('section',undefined);home.id='hf23Home';home.append(el('h3','🧠 Powtórka mistrza'),el('p','Powtórz słówka, a potem przypomnij je sobie na głos w części „Pamiętam i mówię”.'));const b=el('button','▶ Rozpocznij powtórkę');b.id='hf23Start';b.type='button';b.onclick=open;home.append(b,el('p','','hf23-meta'));slot.append(home);
   const progress=$('s15ProgressSlots')||$('s15Progress');if(progress){const awardsRoot=el('section');awardsRoot.id='hf23Awards';awardsRoot.hidden=true;progress.append(awardsRoot)}
   const modal=el('div',undefined,'hf23-modal');modal.id='hf23Modal';modal.setAttribute('aria-hidden','true');modal.innerHTML='<section class="hf23-panel" role="dialog" aria-modal="true" aria-labelledby="hf23Title"><div class="hf23-top"><div><h2 id="hf23Title">🧠 Powtórka mistrza</h2><span id="hf23Mode" class="hf23-chip"></span></div><button id="hf23Close" type="button" aria-label="Zamknij powtórkę">✕</button></div><p id="hf23Counter" class="hf23-muted"></p><div class="hf23-progress"><span id="hf23Progress"></span></div><div id="hf23Body"></div><p id="hf23Feedback" class="hf23-feedback" role="status" aria-live="polite"></p><div class="hf23-controls"><button id="hf23Next" type="button" class="hf23-primary" hidden>Następne pytanie</button></div><p class="hf23-muted">Możesz przerwać i wrócić później. Każda odpowiedź zapisuje się tylko raz.</p></section>';
   document.body.append(modal);$('hf23Close').onclick=close;$('hf23Next').onclick=()=>{idx++;state.partial.idx=idx;write(state);show()};modal.addEventListener('click',e=>{if(e.target===modal)close()});modal.addEventListener('keydown',e=>{if(e.key==='Escape')close();if(e.key==='Tab'){const controls=[...modal.querySelectorAll('button:not([disabled]):not([hidden])')].filter(b=>b.getClientRects().length);if(!controls.length)return;const first=controls[0],last=controls[controls.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}}});
@@ -2893,7 +2903,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 </script>
 
 <style>
-#s42Start{width:100%;margin-top:8px;min-height:48px;color:#43338e;background:#eeeaff;border:1px solid #d5cdf5;font-weight:780}
+#hf23Modal #hf23Body > button{margin:8px 8px 0 0}
 #s42Review .hf23-panel{max-height:86dvh;overflow:auto;overscroll-behavior:contain}
 #s42Review .hf23-top{align-items:flex-start}
 #s42Review .hf23-top h2{margin:0}
@@ -2912,9 +2922,9 @@ const $=id=>document.getElementById(id);
 const KEY='hiszpanskiFrankaSmart23V1', OWNER='s42Review', DAY=86400000;
 const make=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e};
 const read=()=>window.hf23.read();
-function store(data){
+function store(data,statusId='s42Status'){
  try{frankaStore.setItem(KEY,JSON.stringify(data));return true}
- catch{$('s42Status').textContent='Nie udało się zapisać powtórki. Spróbuj ponownie.';return false}
+ catch{$(statusId).textContent='Nie udało się zapisać powtórki. Spróbuj ponownie.';return false}
 }
 function select(now=Date.now()){
  const last=new Map();
@@ -3025,30 +3035,41 @@ function advance(expected,patch,result){
 function rate(expected,word,result){
  advance(expected,{step:draft.step+1,phase:'prompt',results:[...draft.results,{key:word.key,result}]},true);
 }
-function open(){
- if(window.hfCar26?.isRunning?.())return;
- opener=document.activeElement;const data=read(),items=select();
- const saved=data.oralPartial;
- draft=Array.isArray(saved?.items)&&saved.items.length>=1&&saved.items.length<=6&&
+function validDraft(saved){
+ return Array.isArray(saved?.items)&&saved.items.length>=1&&saved.items.length<=6&&
    Array.isArray(saved.dialogue)&&saved.dialogue.length===Math.min(2,saved.items.length)&&
    saved.dialogue.every(i=>Number.isInteger(i)&&i>=0&&i<saved.items.length)&&
    saved.items.every(w=>typeof w?.key==='string'&&typeof w.es==='string'&&typeof w.pl==='string')&&
    Number.isInteger(saved.step)&&saved.step>=0&&saved.step<saved.items.length+saved.dialogue.length&&
    Array.isArray(saved.results)&&saved.results.length===saved.step&&
    ['prompt','compare','help'].includes(saved.phase)?saved:null;
+}
+function prepare(){
+ const data=read(),saved=validDraft(data.oralPartial);
+ if(saved)return true;
+ const items=select();
+ if(!items.length)return false;
+ const dialogue=items.map((_,i)=>i).sort((a,b)=>Number(!!visualModels[items[b].es.toLocaleLowerCase('es')])-Number(!!visualModels[items[a].es.toLocaleLowerCase('es')])).slice(0,2);
+ const next={id:crypto.randomUUID(),items,dialogue,step:0,phase:'prompt',results:[]};
+ return store({...data,oralPartial:next},'hf23Feedback');
+}
+function skip(){
+ const data=read();
+ delete data.oralPartial;
+ return store(data,'hf23Feedback');
+}
+function open(from){
+ if(window.hfCar26?.isRunning?.())return;
+ draft=validDraft(read().oralPartial);
+ if(!draft)return;
+ opener=from;
  $('s42Review').classList.add('open');$('s42Review').setAttribute('aria-hidden','false');render();
- if(!draft&&items.length){
-  const dialogue=items.map((_,i)=>i).sort((a,b)=>Number(!!visualModels[items[b].es.toLocaleLowerCase('es')])-Number(!!visualModels[items[a].es.toLocaleLowerCase('es')])).slice(0,2);
-  const next={id:crypto.randomUUID(),items,dialogue,step:0,phase:'prompt',results:[]};
-  if(store({...data,oralPartial:next})){draft=next;render();}
- }
  $('s42Close').focus();
 }
 function init(){
- const home=$('hf23Home');if(!home||$('s42Start'))return;
- const start=button('🗣️ Pamiętam i mówię',open);start.id='s42Start';$('hf23Start').after(start);
+ if(!$('hf23Home')||$('s42Review'))return;
  const modal=make('div',undefined,'hf23-modal');modal.id='s42Review';modal.setAttribute('aria-hidden','true');
- modal.innerHTML='<section class="hf23-panel" role="dialog" aria-modal="true" aria-labelledby="s42Title"><div class="hf23-top"><h2 id="s42Title">Pamiętam i mówię</h2><button id="s42Close" aria-label="Zamknij powtórkę" type="button">✕</button></div><p id="s42Counter" tabindex="-1" aria-live="polite"></p><div class="hf23-progress"><span id="s42Meter"></span></div><div id="s42Body"></div><p id="s42Status" role="status"></p></section>';
+ modal.innerHTML='<section class="hf23-panel" role="dialog" aria-modal="true" aria-labelledby="s42Title"><div class="hf23-top"><div><h2 id="s42Title">Pamiętam i mówię</h2><span class="hf23-chip">Powtórka mistrza</span></div><button id="s42Close" aria-label="Zamknij powtórkę" type="button">✕</button></div><p id="s42Counter" tabindex="-1" aria-live="polite"></p><div class="hf23-progress"><span id="s42Meter"></span></div><div id="s42Body"></div><p id="s42Status" role="status"></p></section>';
  document.body.append(modal);$('s42Close').onclick=close;
  modal.addEventListener('click',e=>{if(e.target===modal)close()});
  modal.addEventListener('keydown',e=>{
@@ -3060,7 +3081,7 @@ function init(){
  });
  document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
 }
-window.hf42Review={select};
+window.hf42Review={select,prepare,skip,open,hasDraft:()=>!!validDraft(read().oralPartial)};
 document.addEventListener('franka:master-review-ready',init);
 init();
 })();
