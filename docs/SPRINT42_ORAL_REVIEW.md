@@ -1,6 +1,6 @@
 # Sprint 42 — Pamiętam i mówię
 
-Wejście **Dziś → Powtórka mistrza → Pamiętam i mówię**. Tryb wybiera do sześciu słów z materiału szkolnego, które były już ćwiczone w aktywnym profilu. Przy mniejszej liczbie znanych słów sesja będzie krótsza. Kiedy nie ma jeszcze znanych słów, aplikacja kieruje do lekcji.
+Wejście **Dziś → Powtórka mistrza → Rozpocznij powtórkę**. Po części z wyborem uczeń widzi **Dalej: Pamiętam i mówię**. Jeśli przerwie etap ustny, wznowi go z tego samego przycisku na ekranie Dziś. Tryb wybiera do sześciu słów z materiału szkolnego, które były już ćwiczone w aktywnym profilu. Przy mniejszej liczbie znanych słów sesja będzie krótsza. Kiedy nie ma jeszcze znanych słów, aplikacja kieruje do lekcji.
 
 Najpierw uczeń mówi po hiszpańsku. Może następnie pokazać i odsłuchać wzór lub poprosić o pomoc. Na końcu odpowiada na maksymalnie dwa krótkie pytania używając słów z tej samej sesji. Ćwiczenie opiera się na samoocenie, bez pisania i nagrywania głosu.
 

@@ -15,8 +15,18 @@ async function seed(page){
 test('oral review gives a model after a choice and records six words and two spoken turns without points',async({page})=>{
  await installTTS(page,{autoEnd:true});await seed(page);await ready(page);
  await page.setViewportSize({width:320,height:640});
- const launcher=page.getByRole('button',{name:/Pamiętam i mówię/});
+ const launcher=page.locator('#hf23Start');
+ await expect(page.locator('#hf23Home button').filter({hasText:'Pamiętam i mówię'})).toHaveCount(0);
  await launcher.click();
+ const classic=page.locator('#hf23Modal');
+ const next=classic.getByRole('button',{name:'Dalej: Pamiętam i mówię'});
+ for(let i=0;i<10&&!await next.isVisible();i++){
+  await classic.locator('.hf23-options button').first().click();
+  await classic.locator('#hf23Next').click();
+ }
+ await expect(next).toBeVisible();
+ const pointsBefore=await page.evaluate(key=>JSON.parse(frankaStore.getItem(key)).points,progressKey);
+ await next.click();
  const modal=page.getByRole('dialog',{name:'Pamiętam i mówię'});
  await expect(modal.locator('.s42-model')).toHaveCount(0);
  await expect(modal.locator('input,textarea')).toHaveCount(0);
@@ -42,7 +52,8 @@ test('oral review gives a model after a choice and records six words and two spo
  expect(result.review.oralSessions[0].words).toHaveLength(6);
  expect(result.review.oralSessions[0].words[0].result).toBe('help');
  expect(result.review.oralSessions[0].dialogue).toHaveLength(2);
- expect(result.points).toBe(108);
+ expect(result.points).toBe(pointsBefore);
+ expect(result.review.sessions).toHaveLength(1);
  await modal.getByRole('button',{name:'Zakończ i wróć'}).click();
  await Promise.all([page.waitForEvent('load'),page.evaluate(()=>hfProfiles19.createProfile('Inny uczeń','🐼'))]);
  expect(await page.evaluate(key=>frankaStore.getItem(key),reviewKey)).toBeNull();
@@ -69,10 +80,10 @@ test('assisted answers return sooner and only immutable completed sessions sync'
  expect(x.merged.oralPartial).toEqual({id:'local'});
  expect(x.merged.oralSessions.map(s=>s.id)).toEqual(['a','b']);
 });
-test('empty profiles wait for known words',async({page})=>{
+test('new profiles use the existing Master Review entry and have no separate oral launcher',async({page})=>{
  await ready(page);
- await page.getByRole('button',{name:/Pamiętam i mówię/}).click();
- const modal=page.getByRole('dialog',{name:'Pamiętam i mówię'});
- await expect(modal.getByText(/Najpierw przećwicz kilka słów/)).toBeVisible();
- await expect(modal.locator('.s42-model')).toHaveCount(0);
+ await expect(page.locator('#hf23Home button').filter({hasText:'Pamiętam i mówię'})).toHaveCount(0);
+ await page.locator('#hf23Start').click();
+ await expect(page.locator('#hf23Modal .hf23-options button').first()).toBeVisible();
+ await expect(page.getByRole('dialog',{name:'Pamiętam i mówię'})).toBeHidden();
 });
