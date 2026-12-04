@@ -79,6 +79,9 @@ jobs:
       - name: Verify listening and spoken responses in the seasonal journey
         run: npx playwright test tests/sprint44-listen-and-react.spec.js --forbid-only --reporter=list --output=test-results/sprint44
 
+      - name: Verify Invierno vocabulary across lessons, games and assessments
+        run: npx playwright test tests/invierno-navidad.spec.js --forbid-only --reporter=list --output=test-results/invierno-navidad
+
       # No modifications to index.html/tests. A controlled, intentional failure
       # proves the release gate blocks publishing even when all 96 tests pass.
       - name: Manual negative gate test - deliberately block deployment
