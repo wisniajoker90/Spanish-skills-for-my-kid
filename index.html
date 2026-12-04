@@ -759,17 +759,52 @@ const S31_BODY_SOURCE=[
  ['💪','Brazo','Ramię'],['🖐️','Mano','Dłoń / ręka'],['🧍','Barriga','Brzuch'],
  ['🦵','Pierna','Noga'],['🦶','Pie','Stopa']
 ];
-const S31_BODY_CARDS=S31_BODY_SOURCE.map(candidate=>{
- const key=candidate[1].normalize('NFC').trim().toLocaleLowerCase('es');
- const card=units[2].cards.find(c=>c[1].normalize('NFC').trim().toLocaleLowerCase('es')===key)||candidate;
- if(!units[2].cards.includes(card))units[2].cards.push(card);
- if(!S8_SCHOOL[2].some(c=>c[1].normalize('NFC').trim().toLocaleLowerCase('es')===key))S8_SCHOOL[2].push(card);
- S8_ORIGIN['2|'+key]='szkoła — Invierno: części ciała, zdjęcia Wordwall, listopad 2026';
- return card;
-});
+function registerInviernoSchoolCards(source, origin){
+ const keyOf=card=>card[1].normalize('NFC').trim().toLocaleLowerCase('es');
+ return source.map(candidate=>{
+  const key=keyOf(candidate);
+  const card=units[2].cards.find(c=>keyOf(c)===key)||candidate;
+  if(!units[2].cards.includes(card))units[2].cards.push(card);
+  if(!S8_SCHOOL[2].some(c=>keyOf(c)===key))S8_SCHOOL[2].push(card);
+  S8_ORIGIN['2|'+key]=origin;
+  return card;
+ });
+}
+const S31_BODY_CARDS=registerInviernoSchoolCards(S31_BODY_SOURCE,'szkoła — Invierno: części ciała, zdjęcia Wordwall, listopad 2026');
 units[2].sub+=' · Części ciała: 13 słów z nowych materiałów szkolnych';
 window.frankaInvierno31={bodyCards:S31_BODY_CARDS,legacyWords:S31_LEGACY_INV_WORDS,source:'Invierno — części ciała; Wordwall, listopad 2026'};
 
+// Quizlet cards supplied for Invierno on 2026-12-04.
+const inviernoNavidadOrigin='szkoła — Invierno: zabawki i Boże Narodzenie, fiszki Quizlet, grudzień 2026';
+const inviernoNavidadLessons=[
+ {
+  id:'school:invierno-navidad-toys',kind:'school',title:'Szkolne słówka · Zabawki',emoji:'🧸',
+  note:'Invierno · zabawki i krótkie zdania',
+  raw:registerInviernoSchoolCards([
+   ['🚂','Esto es un tren','To jest pociąg'],
+   ['🧸','Esto es un osito de peluche','To jest pluszowy miś'],
+   ['🪆','Esto es una muñeca','To jest lalka'],
+   ['🧱','Estos son unos bloques','To są klocki'],
+   ['🚗','un coche','samochód']
+  ],inviernoNavidadOrigin)
+ },
+ {
+  id:'school:invierno-navidad-christmas',kind:'school',title:'Szkolne słówka · Boże Narodzenie',emoji:'🎄',
+  note:'Invierno · świąteczne słownictwo',
+  raw:registerInviernoSchoolCards([
+   ['🎁','un regalo','prezent'],
+   ['🎄','un árbol de Navidad','choinka'],
+   ['🦌','un reno','renifer'],
+   ['🎅','Papá Noel','Święty Mikołaj']
+  ],inviernoNavidadOrigin)
+ }
+];
+
+
+
+const inviernoNavidadCards=inviernoNavidadLessons.flatMap(lesson=>lesson.raw);
+const pickInviernoNavidadCards=shuffle=>inviernoNavidadLessons.flatMap(lesson=>shuffle(lesson.raw).slice(0,2));
+const inviernoNavidadIcons=new Map(inviernoNavidadCards.map(([icon,es])=>[es,icon]));
 
 const chatTopics=["Poznajmy się","Jak się czujesz?","Moja rodzina","O mnie","Uprzejme zwroty"];
 function renderDailyChat(){const root=document.getElementById('chatGroups');if(!root)return;root.innerHTML='';const cards=units[5].cards;for(let g=0;g<chatTopics.length;g++){const section=document.createElement('div');section.className='chat-group';const heading=document.createElement('h3');heading.textContent=chatTopics[g];section.appendChild(heading);cards.slice(g*5,g*5+5).forEach(card=>{const line=document.createElement('div');line.className='chat-line';const es=document.createElement('div');es.className='chat-es';es.textContent=card[1];const pl=document.createElement('div');pl.className='chat-pl';pl.textContent=card[2];const listen=document.createElement('button');listen.className='secondary chat-say';listen.textContent='🔊 Posłuchaj';listen.addEventListener('click',()=>speak(card[1]));line.append(es,pl,listen);section.appendChild(line)});root.appendChild(section)}}
@@ -878,8 +913,15 @@ function pictureKind(card){
  if(/^naranja$/i.test(text.trim())&&/pomarańcza|owoc/.test(meaning))return 'orangefruit';
  return (V32_PICTURES.find(([re])=>re.test(text))||[])[1]||'generic';
 }
-function hasPicture(card){return pictureKind(card)!=='generic';}
+function hasPicture(card){return inviernoNavidadIcons.has(card.es)||pictureKind(card)!=='generic';}
 function art(card){
+ const icon=inviernoNavidadIcons.get(card.es);
+ if(icon){
+  const picture=node('span','s12-memory-picture',icon);
+  picture.setAttribute('role','img');
+  picture.setAttribute('aria-label','Rysunek: '+card.pl);
+  return picture;
+ }
  const text=card.es||'',kind=pictureKind(card);
  const bg={pumpkin:'#fff2d8',apple:'#faebe5',pear:'#f0f5d9',grapes:'#f3e9f5',avocado:'#eaf4df',fig:'#f8eaf4',pomegranate:'#fff1ee',berry:'#f0e9fd',nuts:'#fff0d8',beans:'#e8f8de',carrot:'#ffefda',cauliflower:'#f2f5e8',mushroom:'#fff2e3',tree:'#e5f4e9',leaves:'#fff0d9',flower:'#fce9f0',squirrel:'#f6edde',hedgehog:'#fff2df',birds:'#e6f2fc',owl:'#f4eede',umbrella:'#e7f4fc',coat:'#e8f2fb',boots:'#fff0de',night:'#e7eafb',day:'#eff6ff',rain:'#e4f1fd',wind:'#eaf7f7',sun:'#fff6da',cloud:'#eff6fb',cold:'#e1f4fa',hot:'#fff0db',sky:'#e3f1ff'}[kind]||'#f0f5ef';
  const shapes={
@@ -1012,6 +1054,10 @@ const s12SentencePairs={
  3:[['🐌','Veo un caracol.'],['🦋','Esto es una mariposa.'],['🐝','La abeja es pequeña.'],['🌱','La semilla crece.'],['⚽','Juego al fútbol.'],['🚲','Monto en bici.'],['🍌','Me gusta el plátano.'],['🌼','La flor es amarilla.']],
  4:[['☀️','En verano hace calor.'],['🏖️','Voy a la playa.'],['💧','Bebo agua.'],['⚽','Me gusta jugar al fútbol.'],['🏊','Nado en la piscina.'],['🧢','Llevo una gorra.'],['🍦','Quiero un helado.'],['⛱️','Estamos en la playa.']]
 };
+const inviernoNavidadSentencePairs=inviernoNavidadCards.map(([icon,es])=>[
+ icon,/^Estos? /.test(es)?es+'.':`Veo ${es==='Papá Noel'?'a ':''}${es}.`
+]);
+s12SentencePairs[2].push(...inviernoNavidadSentencePairs);
 function sentenceMemory(){const u=+epicUnit.value,available=s12SentencePairs[u]||[];const picks=sample(available,nPairs());if(picks.length<2){el('epicContent').textContent='Za mało zdań do Memory w tym rozdziale.';return}state.open=[];state.found=new Set();state.locked=false;const cards=shuffle(picks.flatMap((p,i)=>[{key:i,type:'image',p},{key:i,type:'sentence',p}]));const board=node('div','epic-cards');el('epicContent').replaceChildren(board);function paint(){board.replaceChildren();cards.forEach((card,i)=>{const done=state.found.has(card.key),visible=done||state.open.includes(i);const b=btn('',()=>flip(i),'epic-card '+(done?'done':visible?'':'covered'));if(!visible)b.textContent='❔';else if(card.type==='image'){b.append(node('span','s12-memory-picture',card.p[0]));b.setAttribute('aria-label','Obrazek do zdania')}else b.append(node('span','s12-memory-word',card.p[1]));b.disabled=done||visible||state.locked;board.append(b)});set('epicScore',`Znalezione pary: ${state.found.size}/${picks.length} • Ruchy: ${state.moves}`)}function flip(i){if(state.locked||state.found.has(cards[i].key))return;state.open.push(i);paint();if(state.open.length!==2)return;state.moves++;const [a,b]=state.open.map(k=>cards[k]);if(a.key===b.key&&a.type!==b.type){state.found.add(a.key);reward();frankaPraiseInSpanish(a.p[1]);state.open=[];gameFeedback('✅ ¡Muy bien! Zdanie i obrazek pasują!','good');paint();if(state.found.size===picks.length)gameFeedback('🏆 Brawo! Wszystkie zdania dopasowane.','good')}else{state.locked=true;gameFeedback('↩️ Spróbuj jeszcze raz.','bad');setTimeout(()=>{if(!state||state.type!=='sentence-memory')return;state.open=[];state.locked=false;paint()},950)}}paint()}
 function memory(){const illustrated=state.cards.filter(hasPicture);const picks=sample(illustrated,nPairs());if(picks.length<2){el('epicContent').textContent='W tym rozdziale nie ma jeszcze wystarczająco wielu ilustrowanych haseł. Wybierz inną grę.';return;} const cards=shuffle(picks.flatMap(c=>[{key:c.id,kind:'word',c},{key:c.id,kind:'picture',c}]));state.open=[];state.found=new Set();state.locked=false;const grid=node('div','epic-cards');el('epicContent').replaceChildren(grid);function paint(){grid.replaceChildren();cards.forEach((item,i)=>{const found=state.found.has(item.key),open=state.open.includes(i);const b=btn('',()=>flip(i),'epic-card '+(found?'done':open?'':'covered'));if(found||open){if(item.kind==='picture')b.append(art(item.c));else {b.textContent=item.c.es;b.setAttribute('aria-label','Słowo hiszpańskie: '+item.c.es)}}else b.textContent='❔';b.disabled=found||open||state.locked;grid.append(b)});set('epicScore',`Znalezione pary: ${state.found.size}/${picks.length} • Ruchy: ${state.moves}`)}
 function flip(i){if(state.locked||state.found.has(cards[i].key))return;state.open.push(i);paint();if(state.open.length===2){state.moves++;const [a,b]=state.open.map(j=>cards[j]);if(a.key===b.key&&a.kind!==b.kind){state.found.add(a.key);reward();recordResult(a.c.unit,a.c.raw,true,'memory');speak(a.c.es);state.open=[];feedback('¡Muy bien! Znaleziona para!');paint();if(state.found.size===picks.length)feedback(`🏆 Brawo! ${state.moves} ruchów.`)}else{state.locked=true;setTimeout(()=>{if(!state||state.type!=='memory')return;state.open=[];state.locked=false;paint()},950)}}}paint()}
@@ -1527,11 +1573,11 @@ function say(es){if(typeof speak==='function')speak(es)}
 // was prepared from earlier supplied excerpts; it is NOT asserted to be fully verified.
 const notebookOtono=new Set('Pájaros|Uvas|Higos|Lluvia|Frío|Castañas|Calabaza|Hojas|Árbol|Setas|Hongos|Champiñones|Noches largas|Días cortos|Coliflor|Aguacate|Judías verdes|Manzana|Pera|Granadas|Nueces|Moras|Sol|Día|Noche|Rojo|Amarillo|Verde|Naranja|Negro|Morado|Azul|Gris|Rosa|Café|Marrón|Uno|Dos|Tres|Cuatro|Cinco|Seis|Siete|Ocho|Nueve|Diez'.split('|').map(v=>v.toLocaleLowerCase('es')));
 const bookInitial=new Set('Hola|Mucho gusto|Rojo|Amarillo|Verde|Azul|Negro|Rosa|Naranja|Marrón|Gracias|De nada'.split('|').map(v=>v.toLocaleLowerCase('es')));
-function schoolSource(u,c){const word=c[1].trim().toLocaleLowerCase('es');if(u===2&&INVIERNO_VERIFIED_20261106.has(word))return 'Zeszyt Franka — Invierno, potwierdzone na zdjęciu z 06.11.2026';if(u===1&&notebookOtono.has(word))return 'Zeszyt Franka — Otoño, potwierdzone na dostarczonych stronach';if(u===0&&bookInitial.has(word))return 'Przesłane strony Unidad Inicial — potwierdzony przykład';if(u===1||u===2||u===3)return 'Rozdział opracowany z dostarczonych materiałów; pozycja do szczegółowej weryfikacji';return 'Materiał dodatkowy / demonstracyjny'}
+function schoolSource(u,c){const word=c[1].trim().toLocaleLowerCase('es');if(u===2&&inviernoNavidadCards.includes(c))return inviernoNavidadOrigin;if(u===2&&INVIERNO_VERIFIED_20261106.has(word))return 'Zeszyt Franka — Invierno, potwierdzone na zdjęciu z 06.11.2026';if(u===1&&notebookOtono.has(word))return 'Zeszyt Franka — Otoño, potwierdzone na dostarczonych stronach';if(u===0&&bookInitial.has(word))return 'Przesłane strony Unidad Inicial — potwierdzony przykład';if(u===1||u===2||u===3)return 'Rozdział opracowany z dostarczonych materiałów; pozycja do szczegółowej weryfikacji';return 'Materiał dodatkowy / demonstracyjny'}
 function isVerified(u,c){return (u===2&&INVIERNO_VERIFIED_20261106.has(c[1].trim().toLocaleLowerCase('es')))||(u===1&&notebookOtono.has(c[1].trim().toLocaleLowerCase('es')))||(u===0&&bookInitial.has(c[1].trim().toLocaleLowerCase('es')))}
 function poolFor(u){const seen=new Set();return (units[u]?.cards||[]).filter(c=>{const key=c[2].toLocaleLowerCase('pl').trim();if(seen.has(key))return false;seen.add(key);return true})}
 // School checkpoints are limited to school chapters. Verified notebook material takes precedence.
-function schoolPool(u){if(![1,2,3,4].includes(u))return [];if(u===2)return INVIERNO_NOTEBOOK_20261106.slice();const source=window.frankaSeasons8.school[u];const seen=new Set();const all=source.filter(c=>{const k=c[2].toLowerCase().trim();if(seen.has(k))return false;seen.add(k);return true});const verified=all.filter(c=>isVerified(u,c));return verified.length>=4?verified:all}
+function schoolPool(u){if(![1,2,3,4].includes(u))return [];if(u===2)return [...INVIERNO_NOTEBOOK_20261106,...inviernoNavidadCards];const source=window.frankaSeasons8.school[u];const seen=new Set();const all=source.filter(c=>{const k=c[2].toLowerCase().trim();if(seen.has(k))return false;seen.add(k);return true});const verified=all.filter(c=>isVerified(u,c));return verified.length>=4?verified:all}
 const foundation=window.frankaFoundation;
 const sentences={
  1:[['En otoño llueve.','Jesienią pada deszcz.','🌧️','¿Qué tiempo hace?','Llueve.'],['Las hojas son amarillas.','Liście są żółte.','🍂','¿De qué color son las hojas?','Son amarillas.'],['Veo un árbol.','Widzę drzewo.','🌳','¿Qué ves?','Veo un árbol.'],['Me gusta la manzana.','Lubię jabłko.','🍎','¿Qué te gusta?','Me gusta la manzana.']],
@@ -1549,12 +1595,14 @@ function openGame(type,u,incorrectOnly=false){
   const pool=schoolPool(u);const past=state.school[u]?.incorrect||[];
   const filtered=incorrectOnly?pool.filter(c=>past.includes(c[1])):pool;
   if(!filtered.length){answer.textContent='Brak pytań dla tego rozdziału lub brak błędnych odpowiedzi do poprawienia.';return}
-  // 15 non-duplicate questions, repeating only when chapter has fewer entries.
-  const shuffled=shuffle(filtered);
+  // Mix the notebook and the new school set in each full Invierno checkpoint.
+  const shuffled=u===2&&!incorrectOnly
+   ?shuffle([...shuffle(INVIERNO_NOTEBOOK_20261106).slice(0,11),...pickInviernoNavidadCards(shuffle)])
+   :shuffle(filtered);
   const list=Array.from({length:Math.min(15,Math.max(6,shuffled.length))},(_,i)=>shuffled[i%shuffled.length]);
   test={type,u,pool,questions:list,idx:0,correct:0,incorrect:[],answered:false};
   $('s6TestTitle').textContent=(u===4?'📋 Test ćwiczeniowy: ':'📋 Checkpoint: ')+units[u].title;
-  $('s6TestSource').textContent=u===4?'⚠️ Verano: test z obecnego słownictwa demonstracyjnego. Nie został potwierdzony z podręcznikiem; wynik nie oznacza opanowania materiału szkolnego.':u===1?'Pytania z haseł potwierdzonych w dostarczonym zeszycie Otoño. Dodatkowe zwroty nie są w tym teście.':u===2?'15 zwrotów potwierdzonych na stronie zeszytu Invierno z 06.11.2026. Dodatkowe zdania A1 nie są w tym teście.':'Pytania z opracowanego rozdziału; zgodność poszczególnych pozycji z podręcznikiem wymaga dalszej weryfikacji.';
+  $('s6TestSource').textContent=u===4?'⚠️ Verano: test z obecnego słownictwa demonstracyjnego. Nie został potwierdzony z podręcznikiem; wynik nie oznacza opanowania materiału szkolnego.':u===1?'Pytania z haseł potwierdzonych w dostarczonym zeszycie Otoño. Dodatkowe zwroty nie są w tym teście.':u===2?'15 pytań z zeszytu Invierno i fiszek szkolnych o zabawkach i Bożym Narodzeniu.':'Pytania z opracowanego rozdziału; zgodność poszczególnych pozycji z podręcznikiem wymaga dalszej weryfikacji.';
  }else{
   const lesson=sentences[u]||[];
   if(!lesson.length){$('s6TestTitle').textContent='🗣️ Wyzwanie A1';$('s6TestSource').textContent='Do tego rozdziału przygotujemy zadania A1 w kolejnej aktualizacji.';answer.textContent='Brak wyzwania A1 dla tego tematu. Wybierz Otoño, Invierno, Primavera lub Verano.';return}
@@ -1852,6 +1900,12 @@ out.push({kind:'checkpoint',id:'checkpoint',raw:[],title:'Checkpoint szkolny',no
 const finaleWords=words.slice(0,12);
 const finaleSentences=(sentenceBank[u]||[]).slice(0,4);
 out.push({kind:'finale',id:'finale-v1',raw:[...finaleWords,...finaleSentences],title:'Wielki finał sezonu',note:'Słówka, zdania i słuchanie · puchar sezonu',emoji:'🏆'});
+if(u===2){
+ // Interleave both lessons around 60% of the journey, with existing lessons between them.
+ const center=Math.round(out.length*0.6);
+ out.splice(center+1,0,inviernoNavidadLessons[1]);
+ out.splice(center-1,0,inviernoNavidadLessons[0]);
+}
 return out;
 }
 function status(u,s){return data[u]?.[s.id]||null}
@@ -1861,7 +1915,7 @@ function unlocked(u,i){
  // Keep the checkpoint available to returning learners who already completed sentences.
  if(stage.id==='checkpoint' && done(u,list.find(x=>x.kind==='sentence')))return true;
  if(u!==2)return i===0||done(u,stage)||done(u,list[i-1])||list.slice(i+1).some(x=>done(u,x));
- const newStage=x=>x?.id?.startsWith('school:s31-invierno-body-');
+ const newStage=x=>x?.id?.startsWith('school:s31-invierno-body-')||inviernoNavidadLessons.some(lesson=>lesson.id===x?.id);
  const original=list.filter(x=>!newStage(x));
  // Old lessons use their original progression, unaffected by new inserts.
  if(!newStage(stage)){
@@ -1916,7 +1970,10 @@ function begin(u,i,preview=false){const items=stages(u),s=items[i];if(!s||(!prev
  if(s.kind==='checkpoint'){$('s10Lesson').hidden=true;$('s6SchoolStart').click();return}
  if(!s.raw.length){complete(u,s,{empty:true});return}
  lessonReturn={u,id:s.id,opener:document.activeElement};
- session={u,stage:s,list:shuffle(s.raw),pos:0,correct:0,answered:false,preview:!!(preview&&s31TestHost&&u===2)};$('s10Lesson').hidden=false;display();window.frankaNav15_2?.go('lesson') || $('s10Lesson').scrollIntoView({behavior:'smooth',block:'nearest'});
+ const cards=u===2&&s.kind==='finale'
+  ?[...shuffle(s.raw.filter(row=>row.length>2)).slice(0,8),...pickInviernoNavidadCards(shuffle),...s.raw.filter(row=>row.length===2)]
+  :s.raw;
+ session={u,stage:s,list:shuffle(cards),pos:0,correct:0,answered:false,preview:!!(preview&&s31TestHost&&u===2)};$('s10Lesson').hidden=false;display();window.frankaNav15_2?.go('lesson') || $('s10Lesson').scrollIntoView({behavior:'smooth',block:'nearest'});
 }
 window.addEventListener('franka:season-conversation-complete',event=>{
  const u=event.detail.season;
@@ -1949,6 +2006,13 @@ function draw(){const u=Number($('uxUnit')?.value||1),root=$('s10Steps');if(!roo
    tools.append(button('Podejrzyj słówka '+stage.raw.map(c=>c[1]).join(', '),()=>begin(u,i,true),'secondary'));
   }
   root.append(tools);
+  const navidadPreview=h('div','s-test-navidad');
+  navidadPreview.append(h('p','','🧪 TEST · Invierno: zabawki i Boże Narodzenie'));
+  for(const lesson of inviernoNavidadLessons){
+   const index=all.findIndex(stage=>stage.id===lesson.id);
+   navidadPreview.append(button('Podejrzyj: '+lesson.title.split(' · ')[1],()=>begin(u,index,true),'secondary'));
+  }
+  root.append(navidadPreview);
  }
  for(const i of visible){for(const extra of extraSlots.filter(x=>x.before===i)){root.append(window.frankaS39.entry(extra.task,unlocked(u,i)));}
  if(reaction&&all[i].kind==='dialogue')root.append(window.frankaS39.entry(reaction,unlocked(u,i)));
