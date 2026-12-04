@@ -784,6 +784,7 @@ const inviernoNavidadLessons=[
    ['🚂','Esto es un tren','To jest pociąg'],
    ['🧸','Esto es un osito de peluche','To jest pluszowy miś'],
    ['🪆','Esto es una muñeca','To jest lalka'],
+   ['🧱','Estos son unos bloques','To są klocki'],
    ['🚗','un coche','samochód']
   ],inviernoNavidadOrigin)
  },
@@ -1873,9 +1874,6 @@ if(u===2){
  // Short spaced practice: early, middle and later within vocabulary/review progression.
  const slots=[Math.min(2,original),Math.min(Math.max(4,Math.floor(original/2)),original),Math.min(Math.max(6,Math.floor(original*3/4)),original)];
  for(let i=body.length-1;i>=0;i--)out.splice(slots[i],0,body[i]);
- // Anchor these lessons to existing body lessons, preserving every earlier stage ID.
- out.splice(out.indexOf(body[2]),0,inviernoNavidadLessons[1]);
- out.splice(out.indexOf(body[1]),0,inviernoNavidadLessons[0]);
 }
 out.push(entry('sentence',sentenceBank[u]||[],'Rozumiem proste zdania','Słucham i rozpoznaję znaczenie wypowiedzi','🗣️'));
 const conversation=window.frankaSeasonConversations[u];
@@ -1885,6 +1883,12 @@ out.push({kind:'checkpoint',id:'checkpoint',raw:[],title:'Checkpoint szkolny',no
 const finaleWords=words.slice(0,12);
 const finaleSentences=(sentenceBank[u]||[]).slice(0,4);
 out.push({kind:'finale',id:'finale-v1',raw:[...finaleWords,...finaleSentences],title:'Wielki finał sezonu',note:'Słówka, zdania i słuchanie · puchar sezonu',emoji:'🏆'});
+if(u===2){
+ // Interleave both lessons around 60% of the journey, with existing lessons between them.
+ const center=Math.round(out.length*0.6);
+ out.splice(center+1,0,inviernoNavidadLessons[1]);
+ out.splice(center-1,0,inviernoNavidadLessons[0]);
+}
 return out;
 }
 function status(u,s){return data[u]?.[s.id]||null}
