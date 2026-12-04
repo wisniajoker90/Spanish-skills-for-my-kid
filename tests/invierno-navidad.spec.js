@@ -70,3 +70,108 @@ test('Invierno — the Christmas previews speak Spanish and leave progress untou
   }
   expect(await Promise.all([pathKey, progressKey].map(key => stored(page, key)))).toEqual(before);
 });
+
+test('Invierno — both Memory games pair the new cards with meaningful pictures', async ({page}) => {
+  await installTTS(page, {autoEnd:true});
+  await ready(page);
+  await page.evaluate(() => {
+    const season = document.getElementById('uxUnit');
+    season.value = '2';
+    season.dispatchEvent(new Event('change'));
+    frankaNav15_2.go('games');
+    document.getElementById('epicUnit').value = '2';
+  });
+  const board = page.locator('#epicContent .epic-card');
+  async function pickLastFirst(game) {
+    await page.evaluate(game => {
+      let first = true;
+      const random = Math.random;
+      Math.random = () => {
+        if (!first) return 0.999999;
+        first = false;
+        return 0;
+      };
+      try {
+        document.querySelector('[data-epic="'+game+'"]').click();
+      } finally {
+        Math.random = random;
+      }
+    },game);
+    await board.nth(0).click();
+    await board.nth(1).click();
+    await expect(board.nth(0)).toHaveClass(/done/);
+    await expect(board.nth(1)).toHaveClass(/done/);
+  }
+  await pickLastFirst('memory');
+  await expect(board.nth(0)).toHaveText('Papá Noel');
+  await expect(board.nth(1).getByRole('img', {name:'Rysunek: Święty Mikołaj'})).toHaveText('🎅');
+  await page.locator('#epicExit').click();
+  await pickLastFirst('sentence-memory');
+  await expect(board.nth(0)).toHaveText('🎅');
+  await expect(board.nth(1)).toHaveText('Veo a Papá Noel.');
+});
+
+test('Invierno — the school checkpoint includes both topics and its retry keeps new mistakes', async ({page}) => {
+  await installTTS(page, {autoEnd:true});
+  await ready(page);
+  await page.evaluate(() => {
+    const season = document.getElementById('uxUnit');
+    season.value = '2';
+    season.dispatchEvent(new Event('change'));
+    Math.random = () => 0.999999;
+    document.getElementById('s6SchoolStart').click();
+  });
+  const panel = page.locator('#s6TestingPanel');
+  const found = [];
+  for (let i=0; i<15; i++) {
+    await expect(panel).toContainText('Pytanie '+(i+1)+' z 15');
+    if (await panel.getByText(/fiszki Quizlet/).count()) {
+      if (i%3===1) await panel.getByRole('button', {name:/Odtwórz słowo/}).click();
+      found.push(i%3===1
+        ? await page.evaluate(() => __ttsTest.calls.at(-1).text)
+        : await panel.locator('.epic-prompt').textContent());
+    }
+    await panel.locator('.s6-answers button').first().click();
+    await panel.locator('#s6TestActions button').last().click();
+  }
+  expect(found).toEqual(['To jest pociąg','Esto es un osito de peluche','un regalo','choinka']);
+  await panel.getByRole('button', {name:/Poćwicz błędne odpowiedzi/}).click();
+  await expect(panel.getByText(/Pytanie 1 z/)).toBeVisible();
+  expect(await page.evaluate(() => {
+    const tries = JSON.parse(frankaStore.getItem('hiszpanskiFrankaSprint6ProgressV1')).school[2].history;
+    return tries[0].incorrect;
+  })).toEqual(expect.arrayContaining(['Esto es un tren','un regalo']));
+});
+
+test('Invierno — the finale mixes old and new vocabulary and preserves an existing completion', async ({page}) => {
+  await ready(page);
+  await page.evaluate(pathKey => {
+    frankaStore.setItem(pathKey,JSON.stringify({2:{'finale-v1':{done:true,correct:16,total:16}}}));
+  },pathKey);
+  await page.reload();
+  await page.evaluate(() => {
+    const season = document.getElementById('uxUnit');
+    season.value = '2';
+    season.dispatchEvent(new Event('change'));
+    frankaNav15_2.go('path');
+    Math.random = () => 0.999999;
+  });
+  const steps = page.locator('#s10Steps');
+  await steps.getByRole('button', {name:/Pokaż wszystkie etapy/}).click();
+  const finale = steps.locator('[data-journey-stage-id="finale-v1"]');
+  await expect(finale).toContainText('Gotowe');
+  await finale.click();
+  const modal = page.locator('#s10Lesson');
+  const words = [];
+  for (let i=0; i<16; i++) {
+    await expect(modal.locator('#s10LessonHeading')).toContainText((i+1)+'/16');
+    words.push(await modal.locator('.s10-question').textContent());
+    await modal.getByRole('button', {name:'Spróbuję odpowiedzieć'}).click();
+    await modal.locator('.s10-answer-grid button').first().click();
+    await modal.getByRole('button', {name:i===15?/Zakończ etap/:/Następne pytanie/}).click();
+  }
+  expect(words).toEqual(expect.arrayContaining([
+    'Invierno','Esto es un tren','Esto es un osito de peluche','un regalo','un árbol de Navidad',
+  ]));
+  expect((await stored(page,pathKey))[2]['finale-v1'].done).toBe(true);
+});

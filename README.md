@@ -26,3 +26,7 @@ Jeżeli wcześniejsze konto GitHub nadal jest zawieszone, najpierw wyjaśnij spr
 
 ## Materiały
 Zestawy słówek i ćwiczeń w tej paczce są autorskim materiałem ćwiczeniowym opartym na ogólnych tematach nauki języka. Nie zawierają skanów, ilustracji ani długich przepisanych fragmentów podręcznika. Przed wykorzystaniem w szkole sprawdź słownictwo i wymowę z materiałami nauczyciela.
+
+### Aktualizacje słownictwa szkolnego
+
+Przy dodawaniu materiału sprawdź jego miejsce w ścieżce, tłumaczenia i odsłuch, a także pule fiszek, quizu obrazkowego, dopasowywania par, słuchania i obu trybów Memory. Dla gier obrazkowych przypisz czytelne ilustracje lub piktogramy. Sprawdź również Checkpoint szkolny, przygotowanie do sprawdzianu i finał rozdziału, w tym ponawianie błędnych odpowiedzi. Nowe słowa powinny pojawiać się w losowaniu razem z wcześniejszym materiałem. Zachowuj identyfikatory etapów i wcześniejsze zaliczenia.
