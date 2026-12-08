@@ -62,6 +62,7 @@
 
 - Zgłoszenie: etap „Opowiedz o sobie” wyświetla się jako zielony przed wykonaniem. Ścieżka nie wymaga ukończenia tego rodzaju ćwiczeń.
 - Zakres: sprawdzić status zaliczenia „Opowiedz o sobie” i pozostałych ćwiczeń tego samego typu oraz włączyć je do kolejności odblokowań.
+- Sprint 48: 12 ćwiczeń „Mówię i rozumiem” włączonych do kolejności etapów. Zaliczenie na podstawie zapisanej samooceny, samodzielnie lub z pomocą.
 - Odbiór: świeży profil widzi etap jako nieukończony. Ukończenie zapisuje zaliczenie i odblokowuje kolejny wymagany etap. Dotychczas zapisane wyniki oraz odblokowania starszych profili są zachowane.
 
 ## STAT-01 — Sprint 47 „Postępy i osiągnięcia”
