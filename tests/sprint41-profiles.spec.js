@@ -126,3 +126,80 @@ test('two devices choose separate profiles and update only the selected remote r
   }).toEqual({'Franek TEST':108,'Michał TEST':29});
  }finally{await secondary.close();fixture.raw.close()}
 });
+
+async function createFromChooser(page,name){
+ await page.locator('#hf19Launcher').click();
+ await page.getByRole('button',{name:/Nowy profil/}).click();
+ await page.locator('#hf19Name').fill(name);
+ await Promise.all([page.waitForEvent('load'),page.locator('#hf19Create').click()]);
+ await expect(page.locator('#hf46NewProfile')).toContainText('Profil „'+name+'” zapisano tylko na tym urządzeniu');
+}
+
+test('S46 — a parent publishes from the new-profile guide and a learner downloads despite a same-name local copy',async({page,context,browser,baseURL})=>{
+ const fixture=sqliteFixture();
+ const peerContext=await browser.newContext({baseURL,viewport:{width:375,height:667}});
+ try{
+  await connect(context,'parent',fixture);
+  await connect(peerContext,'learner',fixture);
+  await ready(page);
+  await createFromChooser(page,'Próba rodzinna');
+  await page.evaluate(k=>frankaStore.setItem(k,JSON.stringify({points:27})),progressKey);
+  await page.getByRole('button',{name:'Przejdź do udostępniania'}).click();
+  await expect(page.locator('#fs37LearningBackup')).toBeFocused();
+  await expect(page.locator('#fs37LearningPublish')).toBeVisible();
+  await page.locator('#fs37LearningConfirm').check();
+  await Promise.all([page.waitForEvent('load'),page.locator('#fs37LearningPublish').click()]);
+  await expect(page.locator('#hf46NewProfile')).toHaveCount(0);
+
+  const other=await peerContext.newPage();
+  await ready(other);
+  await createFromChooser(other,'Próba rodzinna');
+  await other.evaluate(k=>frankaStore.setItem(k,JSON.stringify({points:7})),progressKey);
+  await other.locator('#hf46NewProfile').getByRole('button',{name:'Pobierz profil rodzinny'}).click();
+  const download=other.getByRole('button',{name:'Pobierz: Próba rodzinna',exact:true});
+  await expect(download).toBeVisible();
+  await expect(other.locator('#fs37LearningPublish')).toBeHidden();
+  await Promise.all([other.waitForEvent('load'),download.click()]);
+  await other.locator('#hf19Launcher').click();
+  const local=other.locator('#hf19List [data-profile-scope=local]').filter({hasText:'Próba rodzinna'});
+  const family=other.locator('#hf19List [data-profile-scope=family]').filter({hasText:'Próba rodzinna'});
+  await expect(local).toContainText('Tylko na tym urządzeniu');
+  await expect(family).toContainText('Aktywny · Profil rodzinny');
+  expect(await other.evaluate(k=>JSON.parse(frankaStore.getItem(k)).points,progressKey)).toBe(27);
+  await local.click();
+  await Promise.all([other.waitForEvent('load'),other.locator('#hf19Go').click()]);
+  expect(await other.evaluate(k=>JSON.parse(frankaStore.getItem(k)).points,progressKey)).toBe(7);
+  await other.locator('#hf19Launcher').click();
+  await other.locator('#hf46DownloadProfile').click();
+  await expect(other.getByRole('button',{name:'Otwórz: Próba rodzinna',exact:true})).toBeVisible();
+ }finally{await peerContext.close();fixture.raw.close();}
+});
+
+test('S46 — the profile picker explains pairing on a new device',async({page})=>{
+ await ready(page);
+ await page.locator('#hf19Launcher').click();
+ await page.getByRole('button',{name:'Pobierz profil rodzinny',exact:true}).click();
+ await expect(page.locator('#fs37Status')).toContainText('Połącz urządzenie kodem QR lub kodem od rodzica');
+ await expect(page.locator('#fs37PairInput')).toBeVisible();
+ await expect(page.locator('#fs37Name')).toBeFocused();
+ await page.locator('#fs37Close').click();
+ await expect(page.locator('#hf19Launcher')).toBeFocused();
+});
+
+test('S46 — pending linked progress is visible and prevents local removal',async({page,context})=>{
+ const fixture=sqliteFixture();
+ try{
+  await connect(context,'parent',fixture);
+  await ready(page);
+  await page.evaluate(k=>frankaStore.setItem(k,JSON.stringify({points:109})),progressKey);
+  await Promise.all([page.waitForEvent('load'),page.evaluate(()=>hfProfiles19.createProfile('Drugi', '🦊'))]);
+  await openParent(page);
+  await page.locator('#s41LocalProfile').selectOption('franek');
+  await expect(page.locator('#s41LocalActions')).toContainText('niewysłany postęp');
+  await expect(page.getByRole('button',{name:'Usuń z tego urządzenia'})).toBeDisabled();
+  await expect(page.getByRole('button',{name:'Pobierz kopię profilu'})).toBeEnabled();
+  await page.getByRole('button',{name:'Pokaż profile rodzinne'}).click();
+  await page.locator('#s41FamilyActions summary').getByText('Franek TEST',{exact:true}).click();
+  await expect(page.locator('#s41FamilyActions')).toContainText('we wszystkich urządzeniach');
+ }finally{fixture.raw.close();}
+});
