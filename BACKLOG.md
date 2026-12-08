@@ -51,3 +51,15 @@
 ## SYNC-QA — otwarte testy produkcyjne
 - Dwukierunkowe nowe wyniki i offline odroczone na prośbę użytkownika.
 - PROD-01/02 zaliczone. Nie uznawać odroczonych testów za PASS.
+
+## Sprint 46 — profile rodzinne bez zgadywania
+
+- Zakres: wyraźny status lokalny lub rodzinny w wyborze profilu, podpowiedź po utworzeniu i szybkie wejście do udostępniania lub pobierania.
+- W panelu rodzica pokazać zakres usunięcia i archiwizacji oraz ostrzec o oczekującym postępie. Zachować blokadę usuwania połączonego profilu z niewysłanym postępem.
+- Odbiór: profil lokalny i rodzinny o tej samej nazwie na urządzeniu, udostępnianie z urządzenia rodzica, pobranie z drugiego urządzenia, zapis offline oraz przełączenie bez mieszania wyników.
+
+## PATH-01 — wymagane ćwiczenia ustne w ścieżce nauki
+
+- Zgłoszenie: etap „Opowiedz o sobie” wyświetla się jako zielony przed wykonaniem. Ścieżka nie wymaga ukończenia tego rodzaju ćwiczeń.
+- Zakres: sprawdzić status zaliczenia „Opowiedz o sobie” i pozostałych ćwiczeń tego samego typu oraz włączyć je do kolejności odblokowań.
+- Odbiór: świeży profil widzi etap jako nieukończony. Ukończenie zapisuje zaliczenie i odblokowuje kolejny wymagany etap. Dotychczas zapisane wyniki oraz odblokowania starszych profili są zachowane.
