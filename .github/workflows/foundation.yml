@@ -82,6 +82,9 @@ jobs:
       - name: Verify Invierno vocabulary across lessons, games and assessments
         run: npx playwright test tests/invierno-navidad.spec.js --forbid-only --reporter=list --output=test-results/invierno-navidad
 
+      - name: Verify the mobile progress summary and dated parent statistics
+        run: npx playwright test tests/sprint47-progress.spec.js --forbid-only --reporter=list --output=test-results/sprint47
+
       # No modifications to index.html/tests. A controlled, intentional failure
       # proves the release gate blocks publishing even when all 96 tests pass.
       - name: Manual negative gate test - deliberately block deployment

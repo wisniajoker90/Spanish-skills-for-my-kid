@@ -276,8 +276,8 @@ main{max-width:1160px;padding:0 25px 90px}header{padding:18px max(28px,calc((100
 <section aria-labelledby="s10PathTitle" class="s10-learning-path">
 <div class="s10-path-header"><div><h3 id="s10PathTitle">🧭 Moja droga krok po kroku</h3><p class="small">Kolejne lekcje, rozmowy i ćwiczenia wymowy — wszystko na jednej ścieżce.</p></div><span class="pill" id="s10PathProgress">0/5 etapów</span></div>
 <div aria-live="polite" class="s14-next" id="s14Next"></div>
-<details class="s14-showcase" id="s14Showcase"><summary>🏅 Moje odznaki i puchary</summary>
-<h4>Odznaki ścieżki <span id="s14BadgeCount"></span></h4><div class="s14-badges" id="s14Badges"></div><h4>🏆 Puchary sezonów</h4><div class="s14-trophies" id="s14Trophies"></div></details>
+<details class="s14-showcase" id="s14Showcase"><summary>🏅 Odznaki i puchary</summary>
+<h4>Odznaki ścieżki <span id="s14BadgeCount"></span></h4><div class="s14-badges" id="s14Badges"></div><h4>Puchary sezonów</h4><p class="s47-award-note">Ukończ finał sezonu, aby zdobyć puchar.</p><div class="s14-trophies" id="s14Trophies"></div></details>
 <details class="s14-week" id="s14Week"><summary>📅 Mój tydzień z hiszpańskim</summary><div id="s14Weekly"></div></details>
 <div aria-label="Kolejne etapy rozdziału" class="s10-steps" id="s10Steps"></div>
 <div class="s10-lesson" hidden="" id="s10Lesson"><div class="s10-lesson-head"><strong id="s10LessonHeading"></strong><button class="secondary" id="s10LessonClose" type="button">✕ Zamknij</button></div><div id="s10LessonBody"></div><p aria-live="polite" id="s10LessonFeedback"></p></div>
@@ -2043,7 +2043,7 @@ $('uxUnit').addEventListener('change',()=>{$('s10Lesson').hidden=true;session=nu
 window.addEventListener('franka:s8checkpoint',e=>{const x=e.detail,u=Number(x?.u);if(x?.type==='school'&&[1,2,3,4].includes(u)){
  const s=stages(u).find(s=>s.kind==='checkpoint');if(x.percent>=85)complete(u,s,{score:x.percent});else draw();
 }});
-window.frankaPath10={stages,draw,dailyCards(u){const list=stages(u),set=new Set();for(let i=0;i<list.length;i++){const s=list[i];if(!unlocked(u,i)||s.kind==='checkpoint'||s.kind==='sentence'||s.kind==='speaking')continue;for(const c of s.raw)set.add(normal(c[1]))}
+window.frankaPath10={stages,draw,nextAvailable(u){return stages(u).find((stage,index)=>!done(u,stage)&&unlocked(u,index))},dailyCards(u){const list=stages(u),set=new Set();for(let i=0;i<list.length;i++){const s=list[i];if(!unlocked(u,i)||s.kind==='checkpoint'||s.kind==='sentence'||s.kind==='speaking')continue;for(const c of s.raw)set.add(normal(c[1]))}
  const filtered=unique(u).filter(c=>set.has(normal(c[1])));return filtered.length?filtered:unique(u).slice(0,5)
 }};
 draw();
@@ -2080,9 +2080,9 @@ const definitions=[
 function node(tag,cls,txt){const el=document.createElement(tag);if(cls)el.className=cls;if(txt!==undefined)el.textContent=txt;return el}
 function trophy(u){return allStages().some(x=>x.u===u&&x.k==='finale-v1')}
 function unlock(){let changed=false;for(const def of definitions){if(!state.badges[def.id]&&def.count()>=def.target){state.badges[def.id]={date:today()};changed=true;if(state.initialized){const title='🏅 Odznaka: '+def.name+'! ¡Muy bien!';{const pop=node('div','s14-toast s14-celebrate',title);pop.setAttribute('role','status');document.body.append(pop);setTimeout(()=>pop.remove(),3200)}}}}if(!state.initialized){state.initialized=true;changed=true}if(changed)save()}
-function render(){if(!$('s14Badges'))return;unlock();const medals=$('s14Badges');medals.replaceChildren();let total=0;for(const def of definitions){const won=!!state.badges[def.id];if(won)total++;const card=node('div','s14-badge'+(won?'':' locked'));card.append(node('span','s14-emoji',won?def.icon:'🔒'),node('strong','',def.name),node('small','',def.text));const count=Math.min(def.target,def.count());card.append(node('small','',won?'✅ Zdobyta '+state.badges[def.id].date:`${count}/${def.target}`));if(!won){const bar=node('progress');bar.max=def.target;bar.value=count;bar.setAttribute('aria-label',def.name);card.append(bar)}medals.append(card)}
+function render(){if(!$('s14Badges'))return;unlock();const medals=$('s14Badges');medals.replaceChildren();let total=0;for(const def of definitions){const won=!!state.badges[def.id];if(won)total++;const card=node('div','s14-badge'+(won?'':' locked'));card.append(node('span','s14-emoji',won?def.icon:'🔒'),node('strong','',def.name),node('small','',def.text));const count=Math.min(def.target,def.count());card.append(node('small','',won?'Zdobyta · '+(state.badges[def.id].date||''):`${count}/${def.target}`));if(!won){const bar=node('progress');bar.max=def.target;bar.value=count;bar.setAttribute('aria-label',def.name);card.append(bar)}medals.append(card)}
 $('s14BadgeCount').textContent=`(${total}/6)`;
-const cups=$('s14Trophies');cups.replaceChildren();for(const u of [1,2,3,4]){const won=trophy(u),d=node('div','s14-trophy');d.append(node('span','',won?'🏆':'🔒'),node('strong','',`${icons[u]} ${names[u]}`));cups.append(d)}
+const cups=$('s14Trophies');cups.replaceChildren();for(const u of [1,2,3,4]){const won=trophy(u),d=node('div','s14-trophy');d.append(node('span','',won?'🏆':'🔒'),node('strong','',names[u]),node('small','',won?'Zdobyty':'Do zdobycia'));cups.append(d)}
 const stages=window.frankaPath10?.stages;const u=Number($('uxUnit')?.value||1);if(stages){const list=stages(u),pathData=read(PATH)[u]||{};const idx=list.findIndex(s=>!pathData[s.id]?.done),next=$('s14Next');next.replaceChildren();if(idx<0){next.append(node('strong','',`🏆 ${names[u]} — sezon ukończony!`),node('p','','Możesz wracać do gier i powtórek.'))}else{const s=list[idx];next.append(node('strong','',`🎯 Najbliższy cel: ${s.emoji} ${s.title}`),node('p','',`Etap ${idx+1} z ${list.length}. ${s.note}.`));}const missing=definitions.filter(d=>!state.badges[d.id]).sort((a,b)=>(b.count()/b.target)-(a.count()/a.target))[0];if(missing)next.append(node('p','s14-goal',`🏅 Następna odznaka: ${missing.name} (${Math.min(missing.target,missing.count())}/${missing.target})`))}
 const mon=weekStart(new Date()),iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;const end=new Date(mon);end.setDate(end.getDate()+7);
 const thisWeek=d=>{if(!/^\d{4}-\d\d-\d\d$/.test(d||''))return false;const v=new Date(d+'T12:00:00');return v>=mon&&v<end};
@@ -2125,16 +2125,25 @@ window.frankaLevel14={render,definitions,weekStart};
  <div class="s15-seg" role="tablist" aria-label="Typ nauki"><button type="button" data-s15-mode="lessons" role="tab" aria-selected="true">▤ &nbsp; Lekcje</button><button type="button" data-s15-mode="games" role="tab" aria-selected="false">🎮 &nbsp; Gry</button><button type="button" data-s15-mode="dialogues" role="tab" aria-selected="false">☏ &nbsp; Dialogi</button></div>
  <p id="s40DialogContext" hidden></p><div id="s15LearnContent"></div><div id="s15GamesSlot"></div><div id="s15CarSlot"></div><div id="s15TestSlot"></div><div id="s15ContinueSlot"></div>`;
  const progress=make('section','s15-view s15-progress-content');progress.id='s15Progress';progress.setAttribute('aria-label','Postępy');
- progress.innerHTML=`<div class="s15-sectionhead"><div><span class="s15-heading-overline">TWOJE OSIĄGNIĘCIA</span><h1>Każdy krok się liczy 🏆</h1><p>To, czego się nauczyłeś, zostaje z Tobą.</p></div></div><div class="s15-progress-top"><div class="s15-stat"><b id="s15BadgeTotal">0/6</b><span>Odznaki ścieżki</span></div><div class="s15-stat"><b id="s15CupTotal">0/4</b><span>Puchary</span></div><div class="s15-stat"><b id="s15SeasonDone">0</b><span>Etapy nauki</span></div></div><div id="s15ProgressSlots"></div><details class="s15-card s15-parentfold"><summary>Dla rodzica</summary><div id="s15ParentSlot"></div></details>`;
+ progress.innerHTML=`<div class="s15-sectionhead"><h1>Postępy</h1></div>
+ <section class="s47-summary" aria-labelledby="s47Season"><div class="s47-summary-head"><div><p>Bieżący sezon</p><h2 id="s47Season"></h2></div><div class="s47-points"><strong id="s47Points"></strong><span>Punkty</span></div></div>
+ <p id="s47StageCount"></p><progress id="s47Meter" aria-labelledby="s47StageCount"></progress>
+ <p id="s47Next"></p><button id="s47OpenPath" type="button">Przejdź do ścieżki</button></section>
+ <div id="s15ProgressSlots"></div><div id="s47Legacy" hidden></div>
+ <details class="s15-card s15-parentfold"><summary>Dla rodzica</summary><div id="s15ParentSlot"></div></details>`;
  const dock=make('nav','s15-dock');dock.setAttribute('aria-label','Nawigacja główna');dock.innerHTML=`<button type="button" data-s15-view="today" class="s15-current" aria-current="page"><span class="s15-nav-icon" aria-hidden="true">◉</span>Dziś</button><button type="button" data-s15-view="learning"><span class="s15-nav-icon" aria-hidden="true">▤</span>Nauka</button><button type="button" data-s15-view="progress"><span class="s15-nav-icon" aria-hidden="true">▥</span>Postępy</button>`;
  shell.append(today,learning,progress,dock);main.append(shell);
  const into=(id,selector)=>{const e=$(id),slot=shell.querySelector(selector);if(e&&slot)slot.append(e)};
- into('s7Daily','#s15DailySlot');into('s13ExamDetails','#s15ExamSlot');into('smartPanel','#s15CoachSlot');into('s14Showcase','#s15ProgressSlots');into('s14Week','#s15ProgressSlots');into('s12Skills','#s15ProgressSlots');into('s7Insights','#s15ProgressSlots');
- into('communicationLab','#s15LearnContent');const chooser=$('uxChooser');if(chooser){const fold=make('details','s15-chooser-details');fold.id='s15ChooserDetails';fold.append(make('summary','', '✦ Inne ćwiczenia, fiszki i checkpointy'));chooser.parentNode.insertBefore(fold,chooser);fold.append(chooser)}into('epicGames','#s15GamesSlot');into('carArea','#s15CarSlot');into('s6TestingPanel','#s15TestSlot');into('s6Tracking','#s15ProgressSlots');into('uxContinue','#s15ContinueSlot');into('s15CoachDetails','#s15ProgressSlots');into('parentNotes','#s15ParentSlot');
+ into('s7Daily','#s15DailySlot');into('s13ExamDetails','#s15ExamSlot');into('smartPanel','#s15CoachSlot');into('s14Showcase','#s15ProgressSlots');into('s14Week','#s47Legacy');into('s12Skills','#s47Legacy');into('s7Insights','#s47Legacy');
+ into('communicationLab','#s15LearnContent');const chooser=$('uxChooser');if(chooser){const fold=make('details','s15-chooser-details');fold.id='s15ChooserDetails';fold.append(make('summary','', '✦ Inne ćwiczenia, fiszki i checkpointy'));chooser.parentNode.insertBefore(fold,chooser);fold.append(chooser)}into('epicGames','#s15GamesSlot');into('carArea','#s15CarSlot');into('s6TestingPanel','#s15TestSlot');into('s6Tracking','#s47Legacy');into('uxContinue','#s15ContinueSlot');into('parentNotes','#s15ParentSlot');
  // Original tab buttons are required for old card renderer. Keep them connected to the DOM but visually unavailable.
  const tabs=$('tabs');if(tabs)learning.append(tabs);
  // Original smart review controls retain the JS wiring; moving them does not replace any handlers.
- const originalStats=learnArea.querySelector('.stats');if(originalStats)progress.querySelector('#s15ProgressSlots').append(originalStats);
+ const originalStats=learnArea.querySelector('.stats');
+ if(originalStats){
+  $('s47Points').replaceWith($('points'));
+  $('s47Legacy').append(originalStats);
+ }
  const footer=learnArea.querySelector('footer');if(footer)progress.querySelector('#s15ParentSlot').append(footer);
  if(oldHome)oldHome.hidden=true;if(oldWork)oldWork.hidden=false;if(learnArea)learnArea.hidden=false;
  const labels=['','Otoño','Invierno','Primavera','Verano'],icons=['','🍁','⛄','🌷','☀️'];
@@ -2174,8 +2183,16 @@ window.frankaLevel14={render,definitions,weekStart};
   const selected=Number($('uxUnit')?.value)||1;
   seasonButtons.forEach((button,index)=>button.setAttribute('aria-pressed',String(selected===index+1)));
  }
- function refreshProgress(){const b=read('hiszpanskiFrankaLevel14V1').badges||{};const total=Object.keys(b).length;$('s15BadgeTotal').textContent=`${total}/6`;const nums=[1,2,3,4].map(i=>stats(i));$('s15SeasonDone').textContent=String(nums.reduce((v,x)=>v+x.done,0));let cups=0;const states=read('hiszpanskiFrankaPath10V2');for(let i=1;i<=4;i++){const stages=window.frankaPath10?.stages?.(i)||[];if(stages.some(s=>s.kind==='finale'&&states[i]?.[s.id]?.done||s.id==='finale-v1'&&states[i]?.[s.id]?.done))cups++} // Alternative verified trophy DOM after render.
- const domCups=$('s14Trophies')?.querySelectorAll('.s14-trophy');if(domCups?.length)cups=[...domCups].filter(x=>x.textContent.includes('🏆')).length;$('s15CupTotal').textContent=`${cups}/4`}
+ function refreshProgress(){
+  const u=Number($('uxUnit')?.value)||1;
+  const {done,total}=stats(u),next=window.frankaPath10?.nextAvailable(u),meter=$('s47Meter');
+  $('s47Season').textContent=icons[u]+' '+labels[u];
+  $('s47StageCount').textContent=total?`Ukończone etapy: ${done} z ${total}`:'Etapy pojawią się tutaj po dodaniu materiału.';
+  meter.hidden=!total;
+  meter.max=total||1;
+  meter.value=done;
+  $('s47Next').textContent=next?'Następny etap: '+next.title:total&&done===total?'Sezon ukończony.':'';
+ }
  function startDailyMemory(){
   // v15.4: one atomic transition; do not rely on legacy links or racing scroll callbacks.
   const requested=Number($('s8FocusSeason')?.value||$('uxUnit')?.value||1);
@@ -2269,7 +2286,9 @@ window.frankaLevel14={render,definitions,weekStart};
  $('s6SchoolStart')?.addEventListener('click',()=>go('checkpoint'));
  $('s6A1Start')?.addEventListener('click',()=>go('checkpoint'));
  $('s10LessonClose')?.addEventListener('click',()=>refreshSeasons());
- $('uxUnit')?.addEventListener('change',refreshSeasons);
+ $('s47OpenPath').onclick=()=>go('path');
+ $('uxUnit')?.addEventListener('change',()=>{refreshSeasons();refreshProgress()});
+ window.addEventListener('franka:profile-changed',refreshProgress);
  window.addEventListener('franka:s14stage',()=>{refreshSeasons();refreshProgress()});
  window.addEventListener('franka:s14daily',refreshProgress);
  window.addEventListener('franka:s14word',refreshProgress);
@@ -2414,9 +2433,6 @@ const safeParse=(raw)=>{try{return JSON.parse(raw)}catch{return null}};
 const profileApi=()=>window.hfProfiles19;
 const profiles=()=>profileApi()?.getMeta()?.profiles||[];
 const getProfileData=(id)=>{const result={},prefix='hf18:p:'+id+':';for(let i=0;i<native.length;i++){const k=native.key(i);if(k&&k.startsWith(prefix))result[k.slice(prefix.length)]=safeParse(native.getItem(k))}return result};
-const number=v=>Number.isFinite(Number(v))?Number(v):0;
-const fmt=v=>new Intl.NumberFormat('pl-PL').format(v);
-const html=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function hash(pin,salt){const data=new TextEncoder().encode('hf192:'+salt+':'+pin);const digest=await crypto.subtle.digest('SHA-256',data);return Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,'0')).join('')}
 function lockState(){const s=safeParse(native.getItem(LOCK));return s&&typeof s==='object'?s:{fails:0,until:0}}
 function locked(){return Math.max(0,lockState().until-Date.now())}
@@ -2427,26 +2443,22 @@ function close(){get('hf192Shade').classList.remove('hf192-visible');get('hf192O
 let previouslyFocused=null;function show(){previouslyFocused=document.activeElement;get('hf192Shade').classList.add('hf192-visible');status('');const config=safeParse(native.getItem(PINKEY));if(!config)setView('setup');else if(sessionStorage.getItem(SESSION)==='yes'){setView('dashboard');render()}else setView('login');requestAnimationFrame(()=>{const target=get('hf192setup').hidden?get('hf192Pin'):get('hf192NewPin');target?.focus()})}
 async function setup(){const a=get('hf192NewPin').value,b=get('hf192RepeatPin').value;if(!pinValid(a)||a!==b){status('PIN musi mieć dokładnie 4 cyfry i być identyczny w obu polach.',true);return}try{const salt=Array.from(crypto.getRandomValues(new Uint8Array(16))).map(x=>x.toString(16).padStart(2,'0')).join('');native.setItem(PINKEY,JSON.stringify({schema:1,salt,digest:await hash(a,salt)}));sessionStorage.setItem(SESSION,'yes');get('hf192NewPin').value=get('hf192RepeatPin').value='';setView('dashboard');render()}catch(e){status('Nie udało się zapisać PIN-u. Sprawdź dostępność pamięci i bezpiecznego połączenia.',true)}}
 async function login(){const wait=locked();if(wait){status('Zbyt wiele prób. Spróbuj ponownie za '+Math.ceil(wait/60000)+' min.',true);return}const pin=get('hf192Pin').value,config=safeParse(native.getItem(PINKEY));if(!pinValid(pin)||!config){status('Wprowadź czterocyfrowy PIN.',true);return}try{const ok=(await hash(pin,config.salt))===config.digest;get('hf192Pin').value='';if(ok){native.removeItem(LOCK);sessionStorage.setItem(SESSION,'yes');setView('dashboard');render();return}const prev=lockState(),fails=prev.fails+1;native.setItem(LOCK,JSON.stringify({fails:fails>=5?0:fails,until:fails>=5?Date.now()+5*60000:0}));status(fails>=5?'Pięć błędnych prób. Blokada na 5 minut.':'Nieprawidłowy PIN.',true)}catch(e){status('Nie udało się zweryfikować PIN-u.',true)}}
-function stat(data){
- const base=data.hiszpanskiFrankaProgressV1||{},mastery=base.mastery&&typeof base.mastery==='object'?Object.values(base.mastery):[];
- const learned=mastery.filter(x=>x&&number(x.right)>=3&&number(x.right)/(number(x.right)+number(x.wrong)||1)>=.8&&number(x.streak)>=2).length;
- const due=mastery.filter(x=>x&&number(x.due)>0&&number(x.due)<=Date.now()).length;
- const tricky=mastery.filter(x=>x&&number(x.wrong)>number(x.right)).length;
- const a1=data.hiszpanskiFrankaA1ProgressV1||{};
- const a1items=Object.values(a1).filter(x=>x&&typeof x==='object');
- const attempts=a1items.reduce((a,x)=>a+number(x.listeningAttempts),0),correct=a1items.reduce((a,x)=>a+number(x.listeningCorrect),0);
- const seasons=['Otoño','Invierno','Primavera','Verano'];
- const bySeason=seasons.map((name,i)=>{const count=mastery.filter(x=>x&&typeof x==='object'&&false).length;const entries=Object.entries(base.mastery||{}).filter(([key])=>key.startsWith((i+1)+'|'));const mastered=entries.filter(([,x])=>x&&number(x.right)>=3&&number(x.right)/(number(x.right)+number(x.wrong)||1)>=.8&&number(x.streak)>=2).length;return {name,practiced:entries.length,mastered}});
- return {base,mastery,learned,due,tricky,attempts,correct,bySeason};
-}
-function render(){const list=profiles(),selector=get('hf192Profile'),previous=selector.value;selector.replaceChildren();for(const p of list){const option=document.createElement('option');option.value=p.id;option.textContent=p.name;selector.append(option)}selector.value=list.some(p=>p.id===previous)?previous:(profileApi()?.getMeta()?.active||list[0]?.id||'');if(!selector.value){get('hf192Stats').textContent='Brak profili.';return}const selected=list.find(p=>p.id===selector.value),data=getProfileData(selector.value),st=stat(data);
- const tiles=[['Opanowane słówka',fmt(st.learned)],['Do powtórki',fmt(st.due)],['Trudne słówka',fmt(st.tricky)],['Wyniki słuchania',st.attempts?Math.round(st.correct/st.attempts*100)+'%':'Brak danych']];
- let out='<p class="hf192-muted">Statystyki profilu '+html(selected?.name||'')+'. Dane pochodzą z zapisanych wyników na tym urządzeniu. Brak danych nie oznacza braku nauki.</p><div class="hf192-grid">'+tiles.map(([label,value])=>'<div class="hf192-tile"><strong>'+html(value)+'</strong>'+html(label)+'</div>').join('')+'</div>';
- out+='<h3>Postępy według pór roku</h3><p class="hf192-muted">Liczba ćwiczonych i opanowanych słówek z historii inteligentnych powtórek; nie jest to procent całego podręcznika.</p>';
- for(const x of st.bySeason){out+='<div class="hf192-row"><span>'+html(x.name)+'</span><span>'+x.mastered+' opanowanych / '+x.practiced+' ćwiczonych</span></div><div class="hf192-meter"><span style="width:'+(x.practiced?Math.min(100,Math.round(x.mastered/x.practiced*100)):0)+'%"></span></div>'}
- out+='<h3>Rekomendacja</h3><p>'+(st.due?'Warto powtórzyć '+st.due+' słówek, dla których minął termin powtórki.':st.tricky?'Zacznij od '+st.tricky+' trudniejszych słówek.':'Brak zaległych powtórek w zapisanych danych. Można kontynuować aktualną ścieżkę nauki.')+'</p>';
- out+='<p class="hf192-muted">Historia dni nauki: brak wiarygodnych danych dziennych w dotychczasowym zapisie — nie wyświetlamy sztucznych serii ani czasu nauki. PIN chroni interfejs przed przypadkowym dostępem, ale nie jest zabezpieczeniem przed osobą z dostępem do pamięci przeglądarki.</p>';
- get('hf192Stats').innerHTML=out;window.hf25Render?.(selector.value,data);
+function render(){
+ const list=profiles(),selector=get('hf192Profile'),previous=selector.value,root=get('hf192Stats');
+ selector.replaceChildren();
+ for(const profile of list){
+  const option=document.createElement('option');
+  option.value=profile.id;
+  option.textContent=profile.name;
+  selector.append(option);
+ }
+ selector.value=list.some(profile=>profile.id===previous)?previous:(profileApi()?.getMeta()?.active||list[0]?.id||'');
+ const selected=list.find(profile=>profile.id===selector.value);
+ if(!selected){root.textContent='Brak profili.';return}
+ const heading=document.createElement('h3');
+ heading.textContent='Statystyki profilu '+selected.name;
+ root.replaceChildren(heading);
+ window.hf25Render?.(selected.id,getProfileData(selected.id));
 }
 function init(){if(get('hf192Open'))return;const open=document.createElement('button');open.id='hf192Open';open.type='button';open.textContent='🔒 Dla rodzica';document.body.append(open);const shade=document.createElement('div');shade.id='hf192Shade';shade.innerHTML=`<section id="hf192Dialog" role="dialog" aria-modal="true" aria-labelledby="hf192Title"><div class="hf192-top"><h2 id="hf192Title">👨‍👩‍👧 Panel rodzica</h2><button id="hf192Close" type="button" aria-label="Zamknij">✕</button></div><p id="hf192Message" role="status"></p><div id="hf192setup" hidden><p>Ustaw 4-cyfrowy PIN rodzica. Zapamiętaj go — aplikacja nie ma zdalnego odzyskiwania PIN-u. PIN ogranicza dostęp do panelu, ale nie szyfruje danych zapisanych w przeglądarce.</p><div class="hf192-controls"><input id="hf192NewPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password" placeholder="Nowy PIN" aria-label="Nowy PIN"><input id="hf192RepeatPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password" placeholder="Powtórz PIN" aria-label="Powtórz PIN"><button class="hf192-primary" id="hf192SetPin" type="button">Zapisz PIN</button></div></div><div id="hf192login" hidden><p>Wprowadź PIN rodzica.</p><p class="hf192-muted">PIN chroni dostęp do panelu w aplikacji; dane lokalne nie są szyfrowane.</p><div class="hf192-controls"><input id="hf192Pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" placeholder="PIN" aria-label="PIN rodzica"><button class="hf192-primary" id="hf192Login" type="button">Otwórz panel</button></div></div><div id="hf192dashboard" hidden><div class="hf192-controls"><label for="hf192Profile">Uczeń</label><select id="hf192Profile"></select><button id="hf192Lock" type="button">🔒 Zablokuj panel</button></div><div id="hf192Stats"></div></div></section>`;document.body.append(shade);
  open.onclick=show;get('hf192Close').onclick=close;shade.addEventListener('click',e=>{if(e.target===shade)close()});get('hf192SetPin').onclick=setup;get('hf192Login').onclick=login;get('hf192Profile').onchange=render;get('hf192Lock').onclick=()=>{sessionStorage.removeItem(SESSION);setView('login');status('Panel zablokowany.')};document.addEventListener('keydown',e=>{if(e.key==='Escape'&&shade.classList.contains('hf192-visible'))close()});}
@@ -2568,56 +2580,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 })();
 </script>
 
-<style id="hf1932Style">
-/* Sprint 19.3.2 — two independent seasonal indicators; no storage schema changes. */
-.hf1932-dual{display:grid;gap:7px;margin-top:12px;font-size:12px;color:#43546d}
-.hf1932-line{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:700}
-.hf1932-track{height:6px;border-radius:8px;background:#ffffffb8;overflow:hidden}
-.hf1932-track>span{display:block;height:100%;background:#278b79;border-radius:8px}
-.hf1932-note{font-size:12px;color:#607088;margin:8px 0 16px;line-height:1.5}
-.hf1932-panel{background:#fff;border:1px solid #e6e6f2;border-radius:20px;padding:18px;margin:18px 0;box-shadow:0 3px 14px #1d2c4610}
-.hf1932-panel h3{margin:0 0 6px;font-size:19px}
-.hf1932-season{padding:12px 0;border-top:1px solid #e9edf3}
-.hf1932-season:first-of-type{border-top:0}
-.hf1932-panel .hf1932-track{background:#e7edf2}
-@media(max-width:420px){.hf1932-panel{padding:13px}.hf1932-line{font-size:12px}}
-</style>
-<script id="hf1932Script">
-/* Sprint 19.3.2 — read-only seasonal indicators derived from existing profile-specific stores.
-   Path completion is NEVER granted by daily missions; vocabulary mastery uses the
-   existing Journey8 algorithm, which recordResult already updates for each answer. */
-(()=>{'use strict';
- const labels={1:'🍂 Otoño',2:'❄️ Invierno',3:'🌸 Primavera',4:'☀️ Verano'};
- const $=id=>document.getElementById(id);
- function values(u){
-   const stages=window.frankaPath10?.stages?.(u)||[];
-   let state={};try{state=JSON.parse(frankaStore.getItem('hiszpanskiFrankaPath10V2')||'{}')?.[u]||{}}catch(e){}
-   const completed=stages.filter(step=>state[step.id]?.done).length;
-   const lessons=stages.length?Math.round(completed/stages.length*100):0;
-   const knowledge=window.frankaJourney8?.progress?.(u);
-   return {completed,total:stages.length,lessons,mastery:knowledge?.pct??null,known:knowledge?.wordRight??0,words:knowledge?.total??0};
- }
- function line(label,value){const wrap=document.createElement('div');wrap.className='hf1932-line';const a=document.createElement('span');a.textContent=label;const b=document.createElement('strong');b.textContent=value;wrap.append(a,b);return wrap}
- function meter(value){const track=document.createElement('div');track.className='hf1932-track';const fill=document.createElement('span');fill.style.width=Math.max(0,Math.min(100,Number(value)||0))+'%';track.append(fill);return track}
- function dual(u){const v=values(u),root=document.createElement('div');root.className='hf1932-dual';root.append(line('Ukończenie lekcji',v.lessons+'% · '+v.completed+'/'+v.total),meter(v.lessons),line('Opanowanie materiału',v.mastery===null?'Brak danych':v.mastery+'%'),meter(v.mastery));return root}
- function renderPanel(){const page=$('s15Progress');if(!page)return;let root=$('hf1932Panel');if(!root){root=document.createElement('section');root.id='hf1932Panel';root.className='hf1932-panel';root.setAttribute('aria-label','Postępy sezonowe: lekcje i opanowanie');const anchor=$('s15ProgressSlots');if(anchor)page.insertBefore(root,anchor);else page.append(root)}
- root.replaceChildren();const h=document.createElement('h3');h.textContent='📚 Postępy w czterech sezonach';root.append(h);
- const p=document.createElement('p');p.className='hf1932-note';p.textContent='Ukończone lekcje to zaliczone etapy ścieżki. Opanowanie materiału pokazuje, ile pamiętasz po ćwiczeniach i powtórkach.';root.append(p);
- for(let u=1;u<=4;u++){const section=document.createElement('div');section.className='hf1932-season';const title=document.createElement('strong');title.textContent=labels[u];section.append(title,dual(u));root.append(section)}
- }
- let scheduled=false;function refresh(){if(scheduled)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;renderPanel()})}
- function init(){
-  document.addEventListener('click',e=>{if(e.target.closest('[data-s15-view],#hf193Next,#hf193Close'))refresh()});
-  window.addEventListener('franka:mission-answer',refresh);
-  window.addEventListener('franka:s14stage',refresh);
-  window.addEventListener('franka:s14word',refresh);
-  window.addEventListener('franka:profile-changed',refresh);
-  refresh();
- }
- if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
- window.hfSeasonProgress1932={values,refresh};
-})();
-</script>
+
 <style id="hf201Style">
 /* Sprint 20.1: isolated Daily Mission 2.0; no changes to legacy data schema. */
 #hf201Shade{position:fixed;inset:0;z-index:9400;display:none;align-items:center;justify-content:center;background:#0b1f36d9;padding:calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));box-sizing:border-box}
@@ -2667,7 +2630,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  function choices(question,correct,others,onAnswer){const root=$('hf201Content');root.append(node('p',question,'hf201-question'));const wrap=node('div',undefined,'hf201-choices');root.append(wrap);
   const opts=random([correct,...others.filter(x=>x!==correct).slice(0,3)]);for(const option of opts){const b=node('button',option);b.type='button';b.onclick=()=>{if(state.pending)return;state.pending=true;const ok=option===correct;wrap.querySelectorAll('button').forEach(z=>{z.disabled=true;if(z.textContent===correct)z.classList.add('hf201-right')});if(!ok)b.classList.add('hf201-wrong');onAnswer(ok);feedback(ok?'⭐ ¡Muy bien!':'💡 Poprawna odpowiedź: '+correct)};wrap.append(b)}
  }
- function next(){state.stage++;state.pending=false;state.step=0;state.memoryFound=[];state.memoryOpen=[];save();render();window.hfSeasonProgress1932?.refresh?.()}
+ function next(){state.stage++;state.pending=false;state.step=0;state.memoryFound=[];state.memoryOpen=[];save();render()}
  function vocab(){const items=state.items.slice(0,3),x=items[state.step];if(!x){action('Dalej: Memory →',next,true);return}
   const wrong=random(candidates().filter(y=>y.pl!==x.pl&&y.es!==x.es)).slice(0,3).map(y=>y.pl);
   choices(x.emoji+' '+x.es,x.pl,wrong,ok=>{record(x,ok,'daily20-vocab');state.correct+=ok?1:0;state.attempts++;save();say(x.es);action(state.step===items.length-1?'Przejdź do Memory →':'Następne słówko →',()=>{state.step++;state.pending=false;save();render()},true)})
@@ -2695,7 +2658,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   box.append(node('p','Etapy: słówka, Memory, słuchanie i dialog — ukończone.'));
   box.append(node('p',pct>=80?'Świetnie! W kolejnej misji utrwalimy nowe słówka.':'Warto wrócić do trudniejszych słówek i odsłuchać je ponownie.'));
   box.append(node('p','Opanowanie materiału może się zmienić; ukończenie lekcji pozostaje niezależne.','hf201-muted'));
-  $('hf201Content').append(box);action('Zamknij',close,true);window.hfSeasonProgress1932?.refresh?.();if(typeof updateStats==='function')updateStats()
+  $('hf201Content').append(box);action('Zamknij',close,true);if(typeof updateStats==='function')updateStats()
  }
  function start(){const existing=read();if(existing&&!existing.completed){state=existing;if(state.pending){state.pending=false;state.step++;if(state.stage===0&&state.step>=3){state.stage=1;state.step=0}else if(state.stage===2&&state.step>=3){state.stage=3;state.step=0}else if(state.stage===3){state.stage=4;state.step=0}save()}}else{const items=choose();if(items.length<10){alert('Za mało słówek do przygotowania misji.');return}const season=Number($('uxUnit')?.value||1);const ds=dialogues.filter(d=>d.u===season);const d=(ds.length?ds:dialogues)[Math.floor(Math.random()*(ds.length||dialogues.length))];state={schema:1,profileId:profile().id,createdAt:new Date().toISOString(),stage:0,step:0,items,dialog:d,correct:0,attempts:0,pending:false,memoryFound:[],memoryOpen:[],memoryDeck:null,completed:false};save()}
   openedFrom=document.activeElement;$('hf201Shade').classList.add('hf201-visible');render();$('hf201Close').focus()
@@ -2703,7 +2666,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  function close(){if(flipTimer){clearTimeout(flipTimer);flipTimer=null}if(state){if(state.stage>=4){state.completed=true;save()}else if(state.pending){ // pending answer already counted; resume at next question safely
    state.pending=false;state.step++;if(state.stage===0&&state.step>=3){state.stage=1;state.step=0}else if(state.stage===2&&state.step>=3){state.stage=3;state.step=0}else if(state.stage===3){state.stage=4;state.step=0}save()
   }else save()}
-  $('hf201Shade').classList.remove('hf201-visible');openedFrom?.focus?.();window.hfSeasonProgress1932?.refresh?.()
+  $('hf201Shade').classList.remove('hf201-visible');openedFrom?.focus?.()
  }
  function init(){if($('hf201Shade'))return;const shade=node('div');shade.id='hf201Shade';shade.innerHTML='<section id="hf201Dialog" role="dialog" aria-modal="true" aria-labelledby="hf201Title"><div class="hf201-head"><div><h2 id="hf201Title"></h2><p id="hf201Step" class="hf201-stage"></p></div><button id="hf201Close" type="button" aria-label="Zamknij misję">✕</button></div><div class="hf201-meter"><span id="hf201Meter"></span></div><div id="hf201Content"></div><p id="hf201Feedback" class="hf201-feedback" aria-live="polite"></p><div id="hf201Actions" class="hf201-actions"></div><p class="hf201-muted">Misja zapisuje się lokalnie w aktywnym profilu. Możesz wrócić później.</p></section>';
   document.body.append(shade);$('hf201Close').onclick=close;shade.addEventListener('click',e=>{if(e.target===shade)close()});shade.addEventListener('keydown',e=>{if(e.key==='Escape')close();if(e.key==='Tab'){const bs=[...shade.querySelectorAll('button:not([disabled])')].filter(x=>x.getClientRects().length);if(!bs.length)return;const first=bs[0],last=bs[bs.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}}});
@@ -3380,7 +3343,7 @@ init();
  function openCollection(){const target=$('s14Showcase');if(!target)return;try{window.frankaNav15_2?.go('awards',{focus:false})}catch(e){};target.open=true;target.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'});setTimeout(()=>{$('hf24Collection')?.scrollIntoView({behavior:'auto',block:'nearest'})},180)}
  function showDetail(a){const root=$('hf24Detail');if(!root)return;root.replaceChildren();const title=element('strong','',a.icon+' '+a.name);root.append(title,element('p','',a.description),element('p','',a.won?'✅ Zdobyta!':'🔒 Jeszcze do zdobycia'));if(!a.won){const meter=element('progress','hf24-meter');meter.max=a.goal;meter.value=Math.min(a.goal,a.value);meter.setAttribute('aria-label','Postęp: '+a.name);root.append(meter,element('p','',`${Math.min(a.goal,a.value)} / ${a.goal} (${a.unit})`))}root.hidden=false;}
  function render(){const data=snapshot(),won=data.filter(x=>x.won).length;const home=$('hf23Home');if(home){let btn=$('hf24OpenAwards');if(!btn){btn=element('button','hf24-link');btn.type='button';btn.id='hf24OpenAwards';btn.onclick=openCollection;home.append(btn)}btn.textContent=`🏅 Zobacz odznaki Powtórki mistrza (${won}/4)`;const old=home.querySelector('.hf23-meta');if(old)old.hidden=true;}
-  const target=$('s14Showcase');if(!target)return;let section=$('hf24Collection');if(!section){section=element('section','hf24-section');section.id='hf24Collection';const trophy=$('s14Trophies');if(trophy)trophy.after(section);else target.append(section)}section.replaceChildren();section.append(element('h4','',`🧠 Powtórka mistrza — ${won}/4 odznaki`),element('p','hf24-intro','Wybierz odznakę, aby zobaczyć, jak ją zdobyć. Nie tracisz nagród za przerwy.'));const grid=element('div','hf24-grid');for(const a of data){const card=element('button','hf24-card'+(a.won?' hf24-won':''));card.type='button';card.append(element('span','hf24-emoji',a.won?a.icon:'🔒'),element('strong','',a.name),element('small','',a.description),element('span','hf24-state',a.won?'✅ Zdobyta':`${Math.min(a.goal,a.value)}/${a.goal} · Do zdobycia`));card.onclick=()=>showDetail(a);grid.append(card)}section.append(grid);const detail=element('div','hf24-detail');detail.id='hf24Detail';detail.hidden=true;detail.setAttribute('role','status');section.append(detail);
+  const target=$('s14Showcase');if(!target)return;let section=$('hf24Collection');if(!section){section=element('section','hf24-section');section.id='hf24Collection';const trophy=$('s14Trophies');if(trophy)trophy.after(section);else target.append(section)}section.replaceChildren();section.append(element('h4','',`Odznaki Powtórki mistrza (${won}/4)`),element('p','hf24-intro','Stuknij odznakę, aby zobaczyć warunek.'));const grid=element('div','hf24-grid');for(const a of data){const card=element('button','hf24-card'+(a.won?' hf24-won':''));card.type='button';card.append(element('span','hf24-emoji',a.won?a.icon:'🔒'),element('strong','',a.name),element('span','hf24-state',a.won?'Zdobyta':`${Math.min(a.goal,a.value)}/${a.goal}`));card.onclick=()=>showDetail(a);grid.append(card)}section.append(grid);const detail=element('div','hf24-detail');detail.id='hf24Detail';detail.hidden=true;detail.setAttribute('role','status');section.append(detail);
   const root=$('hf23Awards');if(root){let link=$('hf24AwardsLink');if(!link){link=element('button','hf24-link','🏆 Zobacz wszystkie odznaki i puchary');link.id='hf24AwardsLink';link.type='button';link.onclick=openCollection;root.append(link)}else if(link.parentNode!==root)root.append(link)}
  }
  let toastTimeout=0;
@@ -3395,8 +3358,26 @@ init();
 })();
 </script>
 <style id="hf25Style">
-.hf25-panel{margin:20px 0 8px;border-top:2px solid #d9e8e7;padding-top:16px;color:#193c49}.hf25-panel h3{margin:0 0 7px}.hf25-note{font-size:12px;color:#516977;line-height:1.5}.hf25-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:13px 0}.hf25-tile{border:1px solid #d4e4e7;border-radius:13px;padding:12px;background:#f7fbfc;min-width:0}.hf25-tile strong{display:block;font-size:24px;color:#176b60;line-height:1.3}.hf25-tile span{display:block;font-size:12px;color:#496475}.hf25-list{padding-left:20px;line-height:1.7}.hf25-recommend{border:1px solid #a8d8c8;background:#eaf7f1;border-radius:15px;padding:14px;margin:12px 0}.hf25-recommend button{display:block;width:100%;margin-top:10px;background:#176b60;color:white;border:0;border-radius:11px;padding:12px;font:inherit;font-weight:700;cursor:pointer;min-height:48px}.hf25-recommend button:focus-visible{outline:3px solid #e9aa34;outline-offset:2px}.hf25-label{font-size:12px;color:#516977;margin:8px 0 3px}.hf25-periods{display:flex;gap:9px;flex-wrap:wrap}.hf25-periods>div{flex:1;min-width:120px;padding:9px;background:#f3f8fa;border-radius:10px}.hf25-periods b{display:block}.hf25-empty{color:#657481;font-size:13px}
-@media(max-width:370px){.hf25-grid{grid-template-columns:1fr}}
+.s47-summary{background:#f4f1ff;border:1px solid #e3daf8;border-radius:20px;padding:18px;margin:0 0 16px}
+.s47-summary-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.s47-summary-head p,.s47-summary-head h2{margin:0}.s47-summary-head p{color:#565477;font-size:.88rem}
+.s47-points{display:grid;text-align:center;border-radius:12px;background:white;padding:6px 12px;color:#433383}
+.s47-points strong{font-size:1.35rem}.s47-points span{font-size:.8rem}
+#s47StageCount{margin:14px 0 4px}#s47Meter{width:100%;height:12px;accent-color:#654bc9}
+#s47Next:empty{display:none}#s47OpenPath{min-height:44px;background:#5841b2;color:#fff;border:0;border-radius:12px;padding:10px 16px}
+#s47Legacy{display:none}
+#s15Progress{padding-bottom:calc(42px + env(safe-area-inset-bottom))}
+#s14Showcase :is(.s14-badges,.s14-trophies,.hf24-grid){grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#s14Showcase :is(.s14-badge,.s14-trophy,.hf24-card){display:flex;flex-direction:column;justify-content:flex-start;align-items:center;text-align:center;gap:4px;padding:10px;overflow-wrap:anywhere;line-height:1.35}
+#s14Showcase :is(.s14-badge,.s14-trophy,.hf24-card) small,.s47-award-note{font-size:.85rem}
+#s14Showcase .hf24-card{font:inherit}
+.hf25-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0 16px}
+.hf25-tile{border:1px solid #d5e0e9;border-radius:12px;padding:10px;background:#f6f9fc;min-width:0}
+.hf25-tile strong{display:block;color:#175d54;font-size:1.2rem}.hf25-tile span,.hf25-note{font-size:.85rem;color:#486172}
+.hf25-panel h4{margin:16px 0 4px}
+.hf25-period{margin:8px 0}.hf25-period summary{cursor:pointer;min-height:44px;display:list-item;padding:10px 0;box-sizing:border-box;font-weight:700}
+.hf25-results{margin:0;padding:0}.hf25-results div{padding:8px 0;border-top:1px solid #dce5eb}
+.hf25-results dt{font-weight:650}.hf25-results dd{margin:2px 0;font-size:.9rem}
 </style>
 <script id="hf25Script">
 /* Sprint 25: profile-isolated, append-only educational evidence and read-only parent insights.
@@ -3407,7 +3388,6 @@ init();
  const isoDay=ms=>{const d=new Date(ms);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
  const validDay=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&!Number.isNaN(Date.parse(s+'T12:00:00'));
  const read=()=>{const d=parse(window.frankaStore?.getItem(KEY));return {schema:1,events:Array.isArray(d.events)?d.events.filter(e=>e&&typeof e==='object').slice(-MAX):[]}};
- const norm=x=>String(x||'').normalize('NFC').trim().toLocaleLowerCase('es').replace(/\s+/g,' ');
  const id=()=>typeof crypto!=='undefined'&&crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
  function append(kind,d){const u=Number(d?.u||d?.unit||d?.season);if(![1,2,3,4].includes(u)||typeof d?.correct!=='boolean')return;
   const es=String(d.es||'').slice(0,180);if(!es)return;const store=read();const now=Date.now();
@@ -3418,54 +3398,95 @@ init();
  window.addEventListener('franka:s14word',e=>append('word',e.detail));
  window.addEventListener('franka:s7sentence',e=>{if(e.detail?.kind!=='self-reported-speaking')append('sentence',e.detail)});
  const num=x=>Number.isFinite(Number(x))?Number(x):0;
- function mastery(data){const m=data.hiszpanskiFrankaProgressV1?.mastery;return m&&typeof m==='object'&&!Array.isArray(m)?m:{}}
+ const list=x=>Array.isArray(x)?x:[];
+ const timestampDay=at=>{
+  if(typeof at!=='string'&&typeof at!=='number')return '';
+  const time=typeof at==='number'?at:Date.parse(at);
+  return Number.isFinite(time)&&time>0?isoDay(time):'';
+ };
  function aggregate(data){
-  const m=mastery(data),all=Object.entries(m).filter(([,v])=>v&&typeof v==='object');
-  const learned=all.filter(([,r])=>num(r.right)>=3&&num(r.right)/(num(r.right)+num(r.wrong)||1)>=.8&&num(r.streak)>=2).length;
-  const due=all.filter(([,r])=>num(r.due)>0&&num(r.due)<=Date.now());
-  const hard=all.filter(([,r])=>num(r.wrong)>num(r.right));
-  const insight=data[KEY]||{},events=Array.isArray(insight.events)?insight.events.slice(-MAX).filter(e=>e&&Number.isFinite(Number(e.at))&&Number(e.at)>0&&Number(e.at)<=Date.now()+86400000&&typeof e.correct==='boolean'&&['word','sentence'].includes(e.kind)):[];
-  const review=Array.isArray(data.hiszpanskiFrankaSmart23V1?.sessions)?data.hiszpanskiFrankaSmart23V1.sessions.filter(x=>x?.finished):[];
-  const daily=Array.isArray(data.hiszpanskiFrankaSmart7V1?.dailyHistory)?data.hiszpanskiFrankaSmart7V1.dailyHistory:[];
-  // The daily history key may vary across earlier versions; never fabricate dates.
-  const historicalDaily=Object.values(data).flatMap(v=>Array.isArray(v?.dailyHistory)?v.dailyHistory:[]);
-  const days=new Set([...events.map(x=>x.day),...review.map(x=>x.day),...historicalDaily.map(x=>x.day)].filter(validDay));
-  const today=new Date(),dayDiff=s=>{const parts=s.split('-').map(Number);return Math.floor((Date.UTC(today.getFullYear(),today.getMonth(),today.getDate())-Date.UTC(parts[0],parts[1]-1,parts[2]))/86400000)};
-  const windowDays=n=>[...days].filter(s=>dayDiff(s)>=0&&dayDiff(s)<n).length;
-  const recent=n=>events.filter(e=>{const d=validDay(e.day)?dayDiff(e.day):Infinity;return d>=0&&d<n});
-  const attempts7=recent(7),attempts30=recent(30);
-  const repeated=new Map(),retained=new Set();for(const e of [...events].sort((a,b)=>a.at-b.at)){
-   if(e.kind!=='word')continue;const k=e.u+'|'+norm(e.es),previous=repeated.get(k);
-   if(e.correct&&previous&&e.at-previous.at>=48*3600000)retained.add(k);
-   repeated.set(k,e);
+  const mastery=Object.values(data.hiszpanskiFrankaProgressV1?.mastery||{});
+  const learned=mastery.filter(r=>r&&num(r.right)>=3&&num(r.right)/(num(r.right)+num(r.wrong)||1)>=.8&&num(r.streak)>=2).length;
+  const path=data.hiszpanskiFrankaPath10V2||{};
+  const stages=[1,2,3,4].flatMap(season=>(window.frankaPath10?.stages(season)||[])
+   .map(stage=>path[season]?.[stage.id]).filter(saved=>saved?.done));
+  const smart=data.hiszpanskiFrankaSmart23V1||{};
+  const transfers=list(data.hiszpanskiFrankaSprint6ProgressV1?.a1TransferHistory);
+  const practice=Object.values(data.hiszpanskiFrankaA1Practice39V1?.tasks||{}).flatMap(task=>list(task?.history));
+  const oral=list(smart.oralSessions);
+  const events=list(data[KEY]?.events).slice(-MAX);
+  const responses=[
+   ...transfers.flatMap(session=>list(session?.answers).map(answer=>({
+    day:timestampDay(session.time),listening:answer?.type==='listening'?answer.correct:null,
+    speaking:answer?.type==='speaking'&&answer.source==='self'?answer.outcome:null
+   }))),
+   ...practice.flatMap(session=>list(session?.results).map(answer=>({
+    day:timestampDay(session.at),listening:answer?.kind==='listen'?answer.correct:null,
+    speaking:answer?.kind==='oral'&&answer.source==='self'?answer.quality:null
+   }))),
+   ...oral.flatMap(session=>[...list(session?.words),...list(session?.dialogue)].map(answer=>({
+    day:timestampDay(session.at),speaking:answer?.result
+   })))
+  ];
+  const days=new Set([
+   ...stages.map(stage=>stage.date),...events.map(event=>event?.day),
+   ...list(smart.sessions).filter(session=>session?.finished).map(session=>session.day),
+   ...Object.values(data).flatMap(value=>list(value?.dailyHistory).map(day=>day?.day)),
+   ...responses.map(answer=>answer.day)
+  ].filter(validDay));
+  const today=new Date();
+  const dayNumber=day=>Date.parse(day+'T00:00:00Z')/86400000;
+  const todayNumber=dayNumber(isoDay(today.getTime()));
+  function period(length){
+   const inPeriod=day=>validDay(day)&&dayNumber(day)>todayNumber-length&&dayNumber(day)<=todayNumber;
+   const recent=responses.filter(answer=>inPeriod(answer.day));
+   const listening=recent.filter(answer=>typeof answer.listening==='boolean');
+   return {
+    days:[...days].filter(inPeriod).length,
+    stages:stages.filter(stage=>inPeriod(stage.date)).length,
+    listeningTotal:listening.length,
+    listeningCorrect:listening.filter(answer=>answer.listening).length,
+    independent:recent.filter(answer=>answer.speaking==='independent').length,
+    help:recent.filter(answer=>answer.speaking==='help').length
+   };
   }
-  const weak=[...new Map([...hard,...due].map(([k,r])=>[k,r])).entries()].sort((a,b)=>(num(b[1].wrong)-num(b[1].right))-(num(a[1].wrong)-num(a[1].right))).slice(0,6);
-  return {learned,due:due.length,hard:hard.length,weak,events,days,days7:windowDays(7),days30:windowDays(30),attempts7,attempts30,retained:retained.size,review,todayDone:days.has(isoDay(Date.now()))};
+  return {learned,week:period(7),month:period(30)};
  }
  const make=(tag,cls,txt)=>{const x=document.createElement(tag);if(cls)x.className=cls;if(txt!==undefined)x.textContent=txt;return x};
- function recommendation(a){if(a.due||a.hard)return {title:'Powtórka mistrza',why:`${a.due} słówek do powtórki · ${a.hard} trudniejszych.`,action:'review'};
-  const listening=a.events.filter(x=>x.kind==='sentence');if(listening.length>=5&&listening.filter(x=>x.correct).length/listening.length<.65)return {title:'Ćwiczenia słuchania',why:'W zapisanych odpowiedziach ze zdań warto poćwiczyć rozumienie.',action:'listen'};
-  if(!a.todayDone)return {title:'Daily Mission',why:'Nie ma jeszcze zapisanej aktywności na dziś. Wystarczy krótka sesja.',action:'daily'};
-  return {title:'Następny etap nauki',why:'Można spokojnie kontynuować znany materiał szkolny.',action:'path'};
- }
- function navigate(action){const close=$('hf192Close');close?.click();
-  if(action==='review'){const go=window.frankaNav15_2?.go;go?.('today');const b=$('hf23Start');if(b)b.click();else go?.('daily');return}
-  const destination={listen:'chooser',daily:'daily',path:'path'}[action]||'path';window.frankaNav15_2?.go?.(destination,{focus:false});
-  if(action==='listen'){const chooser=$('s15ChooserDetails');if(chooser)chooser.open=true;const choice=document.querySelector('#uxChooser [data-ux-activity="listening"]');if(choice&&!choice.disabled){choice.click();$('uxStart')?.click()}}
- }
- function render(profileId,data){const root=$('hf192Stats');if(!root||root.closest('#hf192dashboard')?.hidden||!profileId)return;
-  const previous=$('hf25Panel');previous?.remove();const a=aggregate(data),panel=make('section','hf25-panel');panel.id='hf25Panel';panel.append(make('h3','','📈 Skuteczność nauki · Sprint 25'));
-  panel.append(make('p','hf25-note','Dane z tego urządzenia. Opanowanie = wynik dotychczasowego mechanizmu powtórek. Retencja po 48 h = poprawna odpowiedź po wcześniejszej próbie, z odstępem co najmniej 48 godzin.'));
-  const tiles=make('div','hf25-grid');const tile=(label,value)=>{const t=make('div','hf25-tile');t.append(make('strong','',String(value)),make('span','',label));tiles.append(t)};
-  tile('Opanowane słówka',a.learned);tile('Trudniejsze słówka',a.hard);tile('Aktywne dni · 7 dni',a.days7);tile('Aktywne dni · 30 dni',a.days30);panel.append(tiles);
-  const periods=make('div','hf25-periods');for(const [label,ev] of [['7 dni',a.attempts7],['30 dni',a.attempts30]]){const p=make('div');p.append(make('b','',label+': '+(ev.length?Math.round(ev.filter(x=>x.correct).length/ev.length*100)+'%':'Za mało danych')),make('span','hf25-note',ev.length?ev.length+' zarejestrowanych odpowiedzi':'Brak szczegółowych odpowiedzi w tym okresie'));periods.append(p)}panel.append(make('h4','','Odpowiedzi z datą (od Sprintu 25)'),periods);
-  panel.append(make('p','hf25-note',`Potwierdzone powtórki po co najmniej 48 h: ${a.retained}. Brak potwierdzenia nie oznacza, że słówko zostało zapomniane.`));
-  panel.append(make('h4','','Słówka do utrwalenia'));if(a.weak.length){const ul=make('ul','hf25-list');for(const [key,r] of a.weak){const li=make('li');const es=key.split('|').slice(1).join('|');li.textContent=es+' · '+num(r.right)+' poprawnych, '+num(r.wrong)+' błędnych';ul.append(li)}panel.append(ul)}else panel.append(make('p','hf25-empty','Brak trudniejszych słówek w dotychczasowych danych.'));
-  const rec=recommendation(a),box=make('div','hf25-recommend');box.append(make('strong','','💡 Rekomendacja na dziś: '+rec.title),make('p','hf25-note',rec.why));const button=make('button','','▶ Przejdź do ćwiczenia');button.type='button';button.onclick=()=>navigate(rec.action);box.append(button);panel.append(box);
-  panel.append(make('p','hf25-note','Starsze wyniki bez daty nie są wliczane do procentów 7/30 dni. Statystyki są pomocnicze, nie stanowią oceny poziomu A1. Nowe zdarzenia są ograniczone do ostatnich 550 odpowiedzi; po osiągnięciu limitu wcześniejsze szczegóły przestają być dostępne w raportach.'));
+ function render(profileId,data){
+  const root=$('hf192Stats');
+  if(!root||root.closest('#hf192dashboard')?.hidden||!profileId)return;
+  $('hf25Panel')?.remove();
+  const stats=aggregate(data),panel=make('section','hf25-panel');
+  panel.id='hf25Panel';
+  const group=make('div','hf25-grid');
+  function tile(label,value){
+   const card=make('div','hf25-tile');
+   card.append(make('strong','',String(value)),make('span','',label));
+   group.append(card);
+  }
+  tile('Opanowane słówka · obecnie',stats.learned);
+  tile('Zaliczone etapy · 30 dni',stats.month.stages);
+  tile('Aktywne dni · 7 dni',stats.week.days);
+  tile('Aktywne dni · 30 dni',stats.month.days);
+  panel.append(group,make('h4','','Słuchanie i mówienie'));
+  for(const [label,result] of [['Ostatnie 7 dni',stats.week],['Ostatnie 30 dni',stats.month]]){
+   const details=make('details','hf25-period');
+   const metrics=make('dl','hf25-results');
+   const listening=result.listeningTotal?`${result.listeningCorrect} z ${result.listeningTotal} poprawnych odpowiedzi`:'Brak zapisanych prób';
+   const speaking=result.independent+result.help?`Samodzielnie: ${result.independent} · Z pomocą: ${result.help}`:'Brak zapisanych prób';
+   for(const [name,value] of [['Słuchanie',listening],['Mówienie · samoocena',speaking]]){
+    const row=make('div');
+    row.append(make('dt','',name),make('dd','',value));
+    metrics.append(row);
+   }
+   details.append(make('summary','',label),metrics);
+   panel.append(details);
+  }
+  panel.append(make('p','hf25-note','Słuchanie i mówienie obejmują zapisane wyniki z Próby A1, ćwiczeń A1 i części ustnej Powtórki mistrza. Okresy obejmują dziś i wcześniejsze dni. Starsze zapisy bez daty nie wchodzą do tych zestawień.'));
   root.append(panel);
  }
- window.hf25Render=render;window.hf25Insights={read,aggregate,recommendation};
+ window.hf25Render=render;
 })();
 </script>
 <style id="s39Style">
