@@ -375,7 +375,7 @@ function removeLocalProfile(id){
  if(latest.profiles.length<=1)throw Error('Najpierw dodaj drugi profil.');
  if(id===latest.active)throw Error('Najpierw przełącz się na inny profil.');
  const data=profileRecords(id),sync=window.hf41Profiles?.localState(id);
- if(sync&&(sync.pending||!window.hf37LearningCore.same(sync.base,window.hf37LearningCore.shared(data))))throw Error('Ten profil ma niewysłane zmiany. Najpierw go zsynchronizuj.');
+ if(sync&&window.hf41Profiles.hasPending(id,data))throw Error('Ten profil ma niewysłany postęp. Najpierw go zsynchronizuj.');
  const next={...latest,profiles:latest.profiles.filter(p=>p.id!==id)};
  const updates={[META]:JSON.stringify(next)};
  for(const k of Object.keys(data))updates[PREFIX+id+':'+k]=null;
@@ -389,7 +389,14 @@ function editLocalProfile(id,name,avatar){
  saveMeta({...meta,profiles:meta.profiles.map(p=>p.id===id?{...p,name:value,avatar}:p)});
 }
 function switchTo(id){if(!meta.profiles.some(p=>p.id===id))return;saveMeta({...meta,active:id});location.reload()}
-window.hfProfiles19={getMeta:()=>JSON.parse(JSON.stringify(meta)),switchTo,saveMeta,profileRecords,removeLocalProfile,editLocalProfile,createProfile(name,avatar){const n=String(name||'').trim();if(!n||n.length>30||meta.profiles.length>=12)throw Error('Podaj imię (1–30 znaków); maksymalnie 12 profili.');const id='p-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7);saveMeta({...meta,profiles:[...meta.profiles,{id,name:n,avatar:avatar||'🦊',createdAt:new Date().toISOString()}],active:id});location.reload()},setAvatar(id,avatar){saveMeta({...meta,profiles:meta.profiles.map(p=>p.id===id?{...p,avatar}:p)})}};
+window.hfProfiles19={getMeta:()=>JSON.parse(JSON.stringify(meta)),switchTo,saveMeta,profileRecords,removeLocalProfile,editLocalProfile,createProfile(name,avatar,guide=false){
+ const n=String(name||'').trim();
+ if(!n||n.length>30||meta.profiles.length>=12)throw Error('Podaj imię (1–30 znaków); maksymalnie 12 profili.');
+ const id='p-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7);
+ saveMeta({...meta,profiles:[...meta.profiles,{id,name:n,avatar:avatar||'🦊',createdAt:new Date().toISOString()}],active:id});
+ if(guide){try{sessionStorage.setItem('hf19:newProfile',id)}catch{}}
+ location.reload();
+},setAvatar(id,avatar){saveMeta({...meta,profiles:meta.profiles.map(p=>p.id===id?{...p,avatar}:p)})}};
 function exportAll(){const profiles={};for(const p of meta.profiles){const d={},pre=PREFIX+p.id+':';for(let i=0;i<native.length;i++){const k=native.key(i);if(k.startsWith(pre)&&valid(k.slice(pre.length)))d[k.slice(pre.length)]=native.getItem(k)}profiles[p.id]=d}return {format:'hiszpanski-franka-backup',schema:2,appVersion:'27C.0',exportedAt:new Date().toISOString(),profiles:meta.profiles,active:meta.active,data:profiles}}
 function download(obj){const blob=new Blob([JSON.stringify(obj,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='hiszpanski-franka-kopia-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500)}
 function checkPayload(o){if(o?.format!=='hiszpanski-franka-backup'||![1,2].includes(o.schema))throw Error('Nieobsługiwany format kopii');let entries=[];
@@ -2308,6 +2315,11 @@ window.frankaLevel14={render,definitions,weekStart};
 .hf19-form{margin-top:15px;padding:14px;border-radius:15px;background:#f1f5f9}.hf19-form label{display:block;font-weight:650;margin-bottom:6px}
 .hf19-form input{width:100%;box-sizing:border-box;border:1px solid #aebfd1;border-radius:10px;padding:11px;background:white;color:#172c43}
 .hf19-avatars{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.hf19-avatar{border:2px solid transparent;border-radius:11px;background:#fff;font-size:25px;padding:6px;cursor:pointer}.hf19-avatar[aria-pressed="true"]{border-color:#ca922d}
+#hf46NewProfile{margin:0 0 14px;padding:12px 16px}
+#hf46NewProfile p{margin:0 0 8px}
+#hf46NewProfile button{margin:4px 8px 0 0;min-height:44px}
+#hf46DownloadProfile{width:100%;margin-bottom:10px;min-height:44px}
+#hf19List [data-profile-scope="family"] small{color:#3a4675}
 #hf19Message{min-height:18px;font-size:13px;color:#9d3c2d;margin-top:8px}.hf19-hint{font-size:12px;color:#677d90;margin:10px 0 0}
 @media(max-width:450px){.hf19-hero{padding:20px}.hf19-content{padding:17px}.hf19-list{gap:9px}.hf19-profile{padding:12px 6px}}
 @media(prefers-reduced-motion:no-preference){#hf19Dialog{animation:hf19In .2s ease-out}@keyframes hf19In{from{opacity:.6;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}}
@@ -2329,21 +2341,59 @@ function personalise(){
  const header=document.querySelector('header h1');if(header)header.textContent='🇪🇸 Hiszpański — '+name;
  const brand=document.querySelector('.s15-brand strong');if(brand)brand.textContent='Hiszpański — '+name;
 }
-function draw(){const meta=api.getMeta();const list=$('hf19List');list.replaceChildren();for(const p of meta.profiles){const b=document.createElement('button');b.type='button';b.className='hf19-profile';b.setAttribute('aria-pressed',String(selected===p.id));b.innerHTML='<span class="hf19-face" aria-hidden="true">'+esc(p.avatar||'🦊')+'</span><strong>'+esc(p.name)+'</strong><small>'+((p.id===meta.active?'Aktywny · ':'')+(window.hf37IsProfileLinked?.(p.id)?'połączony':'lokalny'))+'</small>';b.onclick=()=>{selected=p.id;draw()};list.append(b)}const add=document.createElement('button');add.type='button';add.className='hf19-profile';add.innerHTML='<span class="hf19-face" aria-hidden="true">＋</span><strong>Nowy profil</strong><small>Dodaj ucznia</small>';add.onclick=()=>showForm();list.append(add);$('hf19Go').textContent=selected===meta.active?'Kontynuuj naukę →':'Przełącz profil →';}
+function draw(){
+ const meta=api.getMeta(),list=$('hf19List');list.replaceChildren();
+ for(const profile of meta.profiles){
+  const card=document.createElement('button');card.type='button';card.className='hf19-profile';
+  card.setAttribute('aria-pressed',String(selected===profile.id));
+  const linked=window.hf37IsProfileLinked?.(profile.id);
+  card.dataset.profileScope=linked?'family':'local';
+  const scope=linked?'Profil rodzinny':'Tylko na tym urządzeniu';
+  card.innerHTML='<span class="hf19-face" aria-hidden="true">'+esc(profile.avatar||'🦊')+'</span><strong>'+esc(profile.name)+'</strong><small>'+(profile.id===meta.active?'Aktywny · ':'')+scope+'</small>';
+  card.onclick=()=>{selected=profile.id;draw()};
+  list.append(card);
+ }
+ const add=document.createElement('button');add.type='button';add.className='hf19-profile';
+ add.innerHTML='<span class="hf19-face" aria-hidden="true">＋</span><strong>Nowy profil</strong><small>Dodaj ucznia</small>';
+ add.onclick=showForm;list.append(add);
+ $('hf19Go').textContent=selected===meta.active?'Kontynuuj naukę →':'Przełącz profil →';
+}
+function showNewProfileGuide(){
+ const sync=window.hf41Profiles,profile=current();
+ if(!sync||!profile)return;
+ let created;
+ try{created=sessionStorage.getItem('hf19:newProfile');sessionStorage.removeItem('hf19:newProfile')}catch{return}
+ if(created!==profile.id||window.hf37IsProfileLinked?.(profile.id))return;
+ const today=$('s15Today');if(!today)return;
+ const info=document.createElement('aside');info.id='hf46NewProfile';info.className='s15-card';
+ const message=document.createElement('p');
+ const isParent=sync.deviceRole()==='parent';
+ message.textContent='Profil „'+profile.name+'” zapisano tylko na tym urządzeniu. '+(isParent?'Możesz udostępnić jego postęp rodzinie.':'Jeśli uczysz się już na innym urządzeniu, otwórz listę profili rodzinnych.');
+ const action=document.createElement('button');action.type='button';action.className='secondary';
+ action.textContent=isParent?'Przejdź do udostępniania':'Pobierz profil rodzinny';
+ action.onclick=()=>sync.openProfilePanel(isParent?'publish':'download');
+ const dismiss=document.createElement('button');dismiss.type='button';dismiss.className='secondary';
+ dismiss.textContent='Zamknij wskazówkę';dismiss.onclick=()=>{info.remove();$('hf19Launcher').focus()};
+ info.append(message,action,dismiss);today.querySelector('.s15-sectionhead')?.after(info);
+}
 function showForm(){const f=$('hf19Form');f.hidden=false;$('hf19Name').value='';chosenAvatar='🦊';drawAvatars();$('hf19Name').focus()}
 function drawAvatars(){const a=$('hf19Avatars');a.replaceChildren();avatars.forEach(em=>{const b=document.createElement('button');b.type='button';b.className='hf19-avatar';b.textContent=em;b.setAttribute('aria-label','Awatar '+em);b.setAttribute('aria-pressed',String(chosenAvatar===em));b.onclick=()=>{chosenAvatar=em;drawAvatars()};a.append(b)})}
 function open(){previousFocus=document.activeElement;selected=api.getMeta().active;$('hf19Form').hidden=true;$('hf19Message').textContent='';draw();$('hf19Overlay').classList.add('hf19-open');$('hf19Close').focus()}
 function close(){$('hf19Overlay').classList.remove('hf19-open');previousFocus?.focus?.()}
-function setup(){if($('hf19Launcher'))return;const overlay=document.createElement('div');overlay.id='hf19Overlay';overlay.innerHTML='<div id="hf19Dialog" role="dialog" aria-modal="true" aria-labelledby="hf19Title"><div class="hf19-hero"><button type="button" class="hf19-close" id="hf19Close" aria-label="Zamknij">×</button><div style="font-size:27px">🇪🇸 ✨</div><h2 id="hf19Title">¡Hola!</h2><p>Kto dzisiaj wyrusza na przygodę?</p></div><div class="hf19-content"><div class="hf19-list" id="hf19List"></div><div class="hf19-form" id="hf19Form" hidden><label for="hf19Name">Jak masz na imię?</label><input id="hf19Name" maxlength="30" autocomplete="off" placeholder="Wpisz imię"/><label style="margin-top:12px">Wybierz awatar</label><div id="hf19Avatars" class="hf19-avatars"></div><button type="button" class="hf19-primary" id="hf19Create">Utwórz profil</button></div><div id="hf19Message" role="status" aria-live="polite"></div><div class="hf19-actions"><button type="button" class="hf19-secondary" id="hf19Cancel">Anuluj</button><button type="button" class="hf19-primary" id="hf19Go">Kontynuuj naukę →</button></div><p class="hf19-hint">Każdy profil ma własne postępy. Kopie zapasowe znajdziesz w panelu rodzica.</p></div></div>';document.body.append(overlay);
+function setup(){if($('hf19Launcher'))return;const overlay=document.createElement('div');overlay.id='hf19Overlay';overlay.innerHTML='<div id="hf19Dialog" role="dialog" aria-modal="true" aria-labelledby="hf19Title"><div class="hf19-hero"><button type="button" class="hf19-close" id="hf19Close" aria-label="Zamknij">×</button><div style="font-size:27px">🇪🇸 ✨</div><h2 id="hf19Title">¡Hola!</h2><p>Kto dzisiaj wyrusza na przygodę?</p></div><div class="hf19-content"><div class="hf19-list" id="hf19List"></div><div class="hf19-form" id="hf19Form" hidden><label for="hf19Name">Jak masz na imię?</label><input id="hf19Name" maxlength="30" autocomplete="off" placeholder="Wpisz imię"/><label style="margin-top:12px">Wybierz awatar</label><div id="hf19Avatars" class="hf19-avatars"></div><button type="button" class="hf19-primary" id="hf19Create">Utwórz profil</button></div><div id="hf19Message" role="status" aria-live="polite"></div><button type="button" class="hf19-secondary" id="hf46DownloadProfile" hidden>Pobierz profil rodzinny</button><div class="hf19-actions"><button type="button" class="hf19-secondary" id="hf19Cancel">Anuluj</button><button type="button" class="hf19-primary" id="hf19Go">Kontynuuj naukę →</button></div><p class="hf19-hint">Każdy profil ma własne postępy. Kopie zapasowe znajdziesz w panelu rodzica.</p></div></div>';document.body.append(overlay);
  const launcher=document.createElement('button');launcher.type='button';launcher.id='hf19Launcher';launcher.setAttribute('aria-label','Zmień profil');const c=current();launcher.innerHTML='<span class="hf19-mini">'+esc(c?.avatar||'🦊')+'</span><span>'+esc(c?.name||'Profil')+'</span><span class="hf19-chevron">▾</span>';
  const top=$('s15Shell')?.querySelector('.s15-topbar');if(top)top.append(launcher);else document.querySelector('header')?.append(launcher);
  launcher.onclick=open;$('hf19Close').onclick=close;$('hf19Cancel').onclick=close;
  $('hf19Go').onclick=()=>{if(selected===api.getMeta().active)close();else api.switchTo(selected)};
- $('hf19Create').onclick=()=>{try{api.createProfile($('hf19Name').value,chosenAvatar)}catch(e){$('hf19Message').textContent=e.message}};
+ $('hf19Create').onclick=()=>{try{api.createProfile($('hf19Name').value,chosenAvatar,true)}catch(e){$('hf19Message').textContent=e.message}};
  $('hf19Name').addEventListener('keydown',e=>{if(e.key==='Enter')$('hf19Create').click()});
  overlay.addEventListener('click',e=>{if(e.target===overlay)close()});
  overlay.addEventListener('keydown',e=>{if(e.key==='Escape')close();if(e.key==='Tab'){const nodes=[...overlay.querySelectorAll('button:not([disabled]),input:not([disabled])')].filter(el=>el.getClientRects().length);if(!nodes.length)return;const first=nodes[0],last=nodes[nodes.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}}});
+ const download=$('hf46DownloadProfile');
+ download.hidden=!window.hf41Profiles;
+ download.onclick=()=>{close();window.hf41Profiles.openProfilePanel('download')};
  personalise();
+ showNewProfileGuide();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(setup,0));else setTimeout(setup,0);
 })();
@@ -5933,7 +5983,15 @@ message('Zeskanuj QR aparatem drugiego urządzenia albo wpisz kod ręcznie.');})
 $('Devices').onclick=()=>action(async()=>{const result=await request('/v1/devices'),list=$('DeviceList');list.replaceChildren();for(const d of result.devices){const row=document.createElement('div'),p=document.createElement('p');p.textContent=d.name+(d.revoked_at?' · odłączone':' · '+d.role);row.append(p);if(d.role==='learner'&&!d.revoked_at){const b=document.createElement('button');b.textContent='Odłącz: '+d.name;b.onclick=()=>action(async()=>{await request('/v1/devices/'+d.id+'/revoke','POST');row.remove();message('Urządzenie odłączone. Wspólne punkty pozostają.');});row.append(b);}list.append(row);}});
 function close(){root.hidden=true;$('Secret').value='';$('RecoverySecret').value='';$('RecoveryConfirm').checked=false;$('PairInput').value='';clearPair();document.body.style.overflow=overflow;priorFocus?.focus();}
 $('Close').onclick=close;root.addEventListener('keydown',e=>{if(e.key==='Escape')close();if(e.key==='Tab'){const nodes=[...root.querySelectorAll('button,input,summary')].filter(n=>!n.disabled&&n.getClientRects().length);const first=nodes[0],last=nodes.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}}});
-const launch=document.createElement('button');launch.id='fs37Launch';launch.textContent='Urządzenia i synchronizacja';function openPanel(){priorFocus=document.activeElement;overflow=document.body.style.overflow;root.hidden=false;document.body.style.overflow='hidden';render();$('Close').focus();if(state.joinAttempt){$('Join').open=true;message('Poprzednie łączenie zostało przerwane. Kliknij „Ponów przerwane łączenie”.');}else if(state.token)action(sync)};launch.onclick=openPanel;(document.getElementById('s15ParentSlot')||document.body).prepend(launch);
+const launch=document.createElement('button');launch.id='fs37Launch';launch.textContent='Urządzenia i synchronizacja';async function openPanel(){
+ priorFocus=document.activeElement;overflow=document.body.style.overflow;root.hidden=false;
+ document.body.style.overflow='hidden';render();$('Close').focus();
+ if(state.joinAttempt){
+  $('Join').open=true;message('Poprzednie łączenie zostało przerwane. Kliknij „Ponów przerwane łączenie”.');
+ }else if(state.token)await action(sync);
+}
+window.hf37OpenPanel=openPanel;
+launch.onclick=openPanel;(document.getElementById('s15ParentSlot')||document.body).prepend(launch);
 if(incomingCode){openPanel();if(state.role==='parent'){message('To urządzenie ma już dostęp rodzica. Zeskanuj QR innym telefonem lub tabletem.');}else{$('Join').open=true;$('PairInput').value=incomingCode;message('Kod z QR jest gotowy. Wpisz nazwę tego urządzenia i kliknij „Połącz i pobierz postęp”.');$('Name').focus();}}
 window.addEventListener('online',()=>{if(state.token)action(sync)});render();
 })();
@@ -6140,8 +6198,28 @@ $('Download').onclick=()=>action(async()=>{
   b.onclick=()=>action(()=>downloadProfile(p.id),false);choices.append(b);
  }
 },false);
+function deviceRole(){try{return credentials().role??null}catch{return null}}
+function hasPending(id,records){
+ const sync=readState(id);
+ return !!sync&&(!!sync.pending||!C.same(sync.base,C.shared(records??window.hfProfiles19.profileRecords(id))));
+}
 window.hf41Profiles={
- localState:readState,
+ localState:readState,deviceRole,hasPending,
+ async openProfilePanel(mode){
+  const panel=document.getElementById('fs37');
+  if(!panel?.hidden)return;
+  choices.replaceChildren();onboarding();
+  await window.hf37OpenPanel();
+  if(panel.hidden)return;
+  if(!deviceRole()){
+   const join=document.getElementById('fs37Join');join.open=true;
+   document.getElementById('fs37Status').textContent='Połącz urządzenie kodem QR lub kodem od rodzica, aby pobrać profil rodzinny.';
+   document.getElementById('fs37Name').focus();
+   return;
+  }
+  if(mode==='publish'&&deviceRole()==='parent'&&!$('Publish').hidden){$('Backup').focus();return;}
+  $('Download').click();
+ },
  clearDeviceLink:id=>({[key(id)]:null,[autoKey(id)]:null,[initKeyFor(id)]:null,[backupKey(id)]:null}),
  async family(){
   const me=await request('/v1/me');if(me.device.role!=='parent')throw Error('Listę rodzinną w panelu zmienia urządzenie rodzica.');
@@ -6181,19 +6259,18 @@ $('Backup').onclick=()=>{
 };
 function onboarding(){
  refresh();const linked=!!readState(active());
- let parent=false;try{parent=JSON.parse(localStorage.getItem('family-sync-production37')||'null')?.role==='parent';}catch{}
+ const parent=deviceRole()==='parent';
  $('Publish').hidden=linked||!parent;$('Download').hidden=false;
  $('Backup').hidden=linked;$('Confirm').closest('label').hidden=linked;
  $('Auto').closest('p').hidden=!linked;$('Sync').hidden=!linked;$('History').hidden=!linked||!parent;
- choices.replaceChildren();
- if(!linked)status(parent?'Aby udostępnić aktywny profil, zapisz jego kopię i potwierdź wybór. Możesz też pobrać istniejący profil.':'Wybierz profil do pobrania. Inne profile zachowają swój postęp.');
+ if(!linked&&!busy&&!choices.childElementCount)status(parent?'Aby udostępnić aktywny profil, zapisz jego kopię i potwierdź wybór. Możesz też pobrać istniejący profil.':'Wybierz profil do pobrania. Inne profile zachowają swój postęp.');
 }
 document.addEventListener('family-device-ready',onboarding);
 document.addEventListener('family-device-joined',()=>{
  // The QR join button explicitly says “Połącz i pobierz postęp”.
  $('Confirm').checked=true;$('Download').onclick();
 });
-document.getElementById('fs37Launch')?.addEventListener('click',onboarding);
+document.getElementById('fs37Launch')?.addEventListener('click',()=>{choices.replaceChildren();onboarding()});
 onboarding();
 
 document.getElementById('fs37Launch')?.addEventListener('click',refresh);refresh();autoLabel(autoEnabled()?'Sprawdzam zapis postępu…':'Synchronizacja ręczna');
@@ -6252,7 +6329,13 @@ function init(){
   const profile=currentLocal(),host=$('s41LocalActions');host.replaceChildren();
   if(!profile)return;
   const current=api.getMeta(),linked=window.hf37IsProfileLinked?.(profile.id);
-  host.append(el('p',linked?'Profil połączony. Imię i awatar zmienisz w profilach rodzinnych.':'Profil lokalny.'));
+  host.append(el('p',linked?'Profil rodzinny. Imię i awatar zmienisz w profilach rodzinnych.':'Profil tylko na tym urządzeniu.'));
+  let pending=false;
+  try{pending=window.hf41Profiles?.hasPending(profile.id)??false}
+  catch{pending=true;host.append(el('p','Nie można potwierdzić stanu zapisu tego profilu.'))}
+  if(pending)host.append(el('p','Ten profil ma niewysłany postęp lub niepotwierdzony zapis. Przełącz się na niego, zsynchronizuj postęp i wróć tutaj.'));
+  else if(linked)host.append(el('p','Brak postępu oczekującego na wysłanie z tej przeglądarki.'));
+  host.append(el('p','Usunięcie z tego urządzenia dotyczy tylko tej przeglądarki.'));
   if(!linked)form(host,profile,async(name,avatar)=>{
    api.editLocalProfile(profile.id,name,avatar);location.reload();
   });
@@ -6270,13 +6353,16 @@ function init(){
    await navigator.locks.request('hf37-learning',()=>api.removeLocalProfile(id));
    location.reload();
   }));
-  remove.disabled=current.active===profile.id||current.profiles.length<=1;
-  if(remove.disabled)host.append(el('p','Aby usunąć ten profil, najpierw przełącz się na inny.'));
+  remove.disabled=pending||current.active===profile.id||current.profiles.length<=1;
+  if(current.active===profile.id||current.profiles.length<=1)host.append(el('p','Aby usunąć ten profil, najpierw przełącz się na inny.'));
   actions.append(remove);host.append(actions);
  }
  function renderOptions(){
   const m=api.getMeta(),old=local.value;local.replaceChildren();
-  for(const profile of m.profiles)local.add(new Option(profile.name,profile.id));
+  for(const profile of m.profiles){
+   const scope=window.hf37IsProfileLinked?.(profile.id)?'profil rodzinny':'tylko na tym urządzeniu';
+   local.add(new Option(profile.name+' · '+scope,profile.id));
+  }
   local.value=m.profiles.some(p=>p.id===old)?old:m.active;
   renderLocal();
  }
@@ -6299,6 +6385,10 @@ function init(){
     renderOptions();await reloadFamily();status.textContent='Zapisano profil rodzinny.';
    });
    const archived=!!profile.archived_at;
+   if(!archived){
+    row.append(el('p','Archiwizacja wstrzyma synchronizację profilu we wszystkich urządzeniach. Zapisany lokalnie postęp pozostanie dostępny.'));
+    row.append(el('p','Jeśli na którymś urządzeniu są niewysłane wyniki, zsynchronizuj je przed archiwizacją.'));
+   }
    row.append(button(archived?'Przywróć profil':'Przenieś do archiwum',guarded(async()=>{
     const message=archived?'Przywrócić profil do listy rodzinnej? Urządzenia będą mogły go ponownie pobrać.':'Przenieść „'+profile.name+'” do archiwum? Na innych urządzeniach przestanie się synchronizować. Będzie można go przywrócić.';
     if(!confirm(message))return;
