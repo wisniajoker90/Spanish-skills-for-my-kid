@@ -22,10 +22,22 @@ test('A139-02 — every variant can finish in TEST preview without writing any l
  for(const t of catalog)for(let variant=0;variant<2;variant++){await open(page,t.id);if(variant)await page.getByRole('button',{name:'Zmień wariant',exact:true}).click();await start(page);for(const a of t.variants[variant])await solve(page,a);await expect(page.locator('#s39Body')).toContainText('To podgląd');await page.locator('#s39Body').getByRole('button',{name:'Wróć do ścieżki',exact:true}).click();}
  expect(await stored(page,KEY)).toBeNull();const after=await page.evaluate(()=>frankaStore.dump());expect(after).toEqual(before);
 });
-test('A139-03 — supplemental cards are interleaved and cannot change legacy completion or unlocks',async({page})=>{
- await ready(page);for(const u of [1,2,3,4]){const data=await page.evaluate(u=>{const stages=frankaPath10.stages(u);const slots=frankaS39.slots(u,stages);return {len:stages.length,slots:slots.map(s=>s.before),ids:stages.map(s=>s.id)}},u);expect(data.slots).toHaveLength(3);expect(new Set(data.slots).size).toBe(3);expect(data.slots.every(n=>n>0&&n<data.len-3)).toBe(true);expect(data.ids.some(s=>s.startsWith('a1-s39'))).toBe(false);}
- await page.evaluate(key=>{const d={};for(const u of [1,2,3,4])d[u]=Object.fromEntries(frankaPath10.stages(u).map(s=>[s.id,{done:true,date:'2026-11-18'}]));frankaStore.setItem(key,JSON.stringify(d))},pathKey);await page.reload();const before=await stored(page,pathKey);
- await page.evaluate(()=>{frankaNav15_2.go('path');});await page.getByRole('button',{name:/Pokaż wszystkie etapy/}).click();await expect(page.locator('[data-a1-practice]')).toHaveCount(3);for(const b of await page.locator('[data-a1-practice]').all())await expect(b).toBeEnabled();await expect(page.locator('[data-journey-stage-id="finale-v1"]')).toContainText('Gotowe');expect(await stored(page,pathKey)).toEqual(before);
+test('A139-03 — each season has three required practice stages and legacy access survives',async({page})=>{
+ await ready(page);
+ for(const season of [1,2,3,4]){
+  const stages=await page.evaluate(u=>frankaPath10.stages(u),season);
+  const positions=stages.flatMap((stage,index)=>stage.kind==='speaking-practice'?[index]:[]);
+  expect(positions).toHaveLength(3);
+  expect(positions.every(index=>index>0&&index<stages.findIndex(stage=>stage.kind==='sentence'))).toBe(true);
+ }
+ await page.evaluate(key=>{const stages=frankaPath10.stages(1).filter(s=>s.kind!=='speaking-practice');frankaStore.setItem(key,JSON.stringify({1:Object.fromEntries(stages.map(s=>[s.id,{done:true,date:'2026-11-18'}]))}))},pathKey);
+ await page.reload();const before=await stored(page,pathKey);
+ await page.evaluate(()=>frankaNav15_2.go('path'));
+ await page.getByRole('button',{name:/Pokaż wszystkie etapy/}).click();
+ await expect(page.locator('[data-a1-practice]')).toHaveCount(3);
+ for(const stage of await page.locator('[data-a1-practice]').all())await expect(stage).toBeEnabled();
+ await expect(page.locator('[data-journey-stage-id="finale-v1"]')).toContainText('Gotowe');
+ expect(await stored(page,pathKey)).toEqual(before);
 });
 test('A139-04 — real completion records kinds and next attempt rotates variant, without mastery credit',async({page})=>{
  await installTTS(page,{autoEnd:true});await ready(page);const before=await stored(page,progressKey);await open(page,'O1',false);await start(page);let a;while(a=await task(page)){await solve(page,a);if(await page.locator('#s39Body').getByRole('button',{name:'Zapisz i wróć do ścieżki'}).count())break;}
