@@ -88,6 +88,9 @@ jobs:
       - name: Verify required speaking stages and legacy access
         run: npx playwright test tests/sprint48-speaking-path.spec.js --forbid-only --reporter=list --output=test-results/sprint48
 
+      - name: Verify lesson audio recovery
+        run: npx playwright test tests/lesson-audio-recovery.spec.js --forbid-only --reporter=list --output=test-results/lesson-audio
+
       # No modifications to index.html/tests. A controlled, intentional failure
       # proves the release gate blocks publishing even when all 96 tests pass.
       - name: Manual negative gate test - deliberately block deployment
