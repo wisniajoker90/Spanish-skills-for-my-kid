@@ -63,3 +63,9 @@
 - Zgłoszenie: etap „Opowiedz o sobie” wyświetla się jako zielony przed wykonaniem. Ścieżka nie wymaga ukończenia tego rodzaju ćwiczeń.
 - Zakres: sprawdzić status zaliczenia „Opowiedz o sobie” i pozostałych ćwiczeń tego samego typu oraz włączyć je do kolejności odblokowań.
 - Odbiór: świeży profil widzi etap jako nieukończony. Ukończenie zapisuje zaliczenie i odblokowuje kolejny wymagany etap. Dotychczas zapisane wyniki oraz odblokowania starszych profili są zachowane.
+
+## STAT-01 — Sprint 47 „Postępy i osiągnięcia”
+
+- W „Postępach” pokazać bieżący sezon, zaliczone etapy, następny krok i jedną galerię nagród.
+- W panelu rodzica pokazać aktywność profilu z 7 i 30 dni, opanowane słówka oraz osobne wyniki słuchania i samooceny mówienia.
+- Odbiór na TEST: licznik odpowiada ścieżce, nagrody pozostają widoczne, a zmiana profilu zmienia statystyki. Sprawdzić pusty profil i profil z wcześniejszym postępem na iPhonie.
