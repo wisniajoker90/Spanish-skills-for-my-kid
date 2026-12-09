@@ -2246,7 +2246,7 @@ window.frankaLevel14={render,definitions,weekStart};
   if(next!=='learning'&&view==='learning'&&mode==='dialogues')window.dispatchEvent(new Event('franka:junior-leave'));
   if(next!=='learning'||mode!=='car'){closeCarQuiz();window.hfCar26?.pause();}
   view=next;[['today',today],['learning',learning],['progress',progress]].forEach(([key,el])=>el.classList.toggle('s15-active',key===next));dock.querySelectorAll('button').forEach(b=>{const active=b.dataset.s15View===next;b.classList.toggle('s15-current',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});if(next==='progress'){try{window.frankaLevel14?.render()}catch(e){}refreshProgress()}if(next==='learning')refreshSeasons();window.scrollTo({top:0,behavior:'instant'})}
- function modeTo(next){if(next!=='dialogues'&&mode==='dialogues')window.dispatchEvent(new Event('franka:junior-leave'));mode=next;learning.dataset.mode=next;learning.querySelectorAll('[data-s15-mode]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.s15Mode===next)));if(next==='games'){if($('epicGames')?.hidden)$('uxGames')?.click();}if(next==='dialogues'){$('s15ChooserDetails').open=true;$('uxChooser')?.querySelector('[data-ux-activity="dialogues"]')?.click();}if(next==='car'){$('carArea').hidden=false;}
+ function modeTo(next){if(mode==='car'&&next!=='car'){closeCarQuiz();window.hfCar26?.pause();}if(next!=='dialogues'&&mode==='dialogues')window.dispatchEvent(new Event('franka:junior-leave'));mode=next;learning.dataset.mode=next;learning.querySelectorAll('[data-s15-mode]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.s15Mode===next)));if(next==='games'){if($('epicGames')?.hidden)$('uxGames')?.click();}if(next==='dialogues'){$('s15ChooserDetails').open=true;$('uxChooser')?.querySelector('[data-ux-activity="dialogues"]')?.click();}if(next==='car'){$('carArea').hidden=false;}
   if(next!=='dialogues')$('s40DialogContext').hidden=true;
   if(next==='games')$('epicGames').hidden=false;
   viewTo('learning')}
@@ -2277,7 +2277,7 @@ window.frankaLevel14={render,definitions,weekStart};
   pick(u);
   // Turn on the destination before starting a game. Avoid modeTo('games'), which
   // previously initiated legacy game setup and nested navigation implicitly.
-  learning.dataset.mode='games';
+  mode='games';learning.dataset.mode='games';
   learning.querySelectorAll('[data-s15-mode]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.s15Mode==='games')));
   viewTo('learning');
   const setup=$('epicGames'),stage=$('epicStage'),menu=$('epicMenu');
@@ -2354,7 +2354,7 @@ window.frankaLevel14={render,definitions,weekStart};
  }
  function showExam(){go('exam')}
 
- dock.querySelectorAll('button').forEach(b=>b.onclick=()=>viewTo(b.dataset.s15View));learning.querySelectorAll('[data-s15-mode]').forEach(b=>b.onclick=()=>{const next=b.dataset.s15Mode;if(next==='dialogues')go('dialogues',{focus:false});else if(next==='lessons')go('path',{focus:false});else if(next==='games')go('games',{focus:false});else modeTo(next)});
+ dock.querySelectorAll('button').forEach(b=>b.onclick=()=>{if(b.dataset.s15View==='learning')go('learning',{focus:false});else viewTo(b.dataset.s15View)});learning.querySelectorAll('[data-s15-mode]').forEach(b=>b.onclick=()=>{const next=b.dataset.s15Mode;if(next==='dialogues')go('dialogues',{focus:false});else if(next==='lessons')go('path',{focus:false});else if(next==='games')go('games',{focus:false});else modeTo(next)});
  $('s15DailyGo').onclick=()=>{$('s15DailyDetails').open=true;$('s7DailyStart')?.click();go('daily')};
  $('s15ExamGo').onclick=showExam;$('s15CarGo').onclick=()=>go('car');
  $('s15Date').textContent=new Date().toLocaleDateString('pl-PL',{weekday:'long',day:'numeric',month:'long'});
@@ -2691,7 +2691,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  const dialogues=[{u:1,q:'¡Hola! ¿Cómo te llamas?',a:'Me llamo {name}.',bad:['Tengo frío.','Es una manzana.'],meaning:'Jak się nazywasz?'},{u:1,q:'¿Cómo estás?',a:'Estoy bien, gracias.',bad:['Tengo un libro.','Hace calor.'],meaning:'Jak się czujesz?'},{u:2,q:'¿Qué tiempo hace?',a:'Hace frío.',bad:['Me llamo {name}.','Soy una manzana.'],meaning:'Jaka jest pogoda?'},{u:2,q:'¿Qué tienes?',a:'Tengo un libro.',bad:['Hace sol.','Me llamo {name}.'],meaning:'Co masz?'},{u:3,q:'¿Qué te gusta?',a:'Me gusta jugar al fútbol.',bad:['Hace frío.','Tengo una bufanda.'],meaning:'Co lubisz?'},{u:4,q:'¿Qué quieres?',a:'Quiero agua, por favor.',bad:['Me llamo {name}.','Hace frío.'],meaning:'Czego chcesz?'}];
  const display=s=>String(s).replaceAll('{name}',profile().name);
  function read(){try{const v=JSON.parse(frankaStore.getItem(KEY)||'null');if(v?.schema===1&&v.profileId===profile().id&&Array.isArray(v.items)&&v.items.length>=6&&Number.isInteger(v.stage)&&v.stage>=0&&v.stage<=4)return v}catch(e){}return null}
- function save(){if(!state)return;try{frankaStore.setItem(KEY,JSON.stringify(state))}catch(e){feedback('Nie udało się zapisać misji. Sprawdź wolne miejsce na urządzeniu.')}}
+ function save(){if(!state)return;try{frankaStore.setItem(KEY,JSON.stringify(state));refreshMissionButton()}catch(e){feedback('Nie udało się zapisać misji. Sprawdź wolne miejsce na urządzeniu.')}}
+ function refreshMissionButton(){const go=$('s15DailyGo'),status=$('s50MissionStatus');if(!go)return;const m=read();const sameDay=m&&new Date(m.completedAt||m.createdAt).toDateString()===new Date().toDateString();const done=m?.completed&&sameDay;go.textContent=m&&!m.completed?(m.stage>=4?'Zobacz podsumowanie':'▶ Kontynuuj naukę'):done?'▶ Ćwicz dalej':'▶ Rozpocznij naukę';if(status){status.hidden=!(m&&!m.completed||done);status.textContent=done?'✓ Dzisiejsza misja ukończona':m&&!m.completed?(m.stage>=4?'Wszystkie etapy ukończone':`Etap ${m.stage+1} z 4 · zapisany postęp`):'';}}
  let state=null,openedFrom=null,flipTimer=null;
  const card=x=>units[x.u]?.cards?.find(c=>norm(c[1])===norm(x.es))||null;
  function record(x,ok,source){const c=card(x);if(!c)return false;recordResult(x.u,c,ok,source);if(typeof saved==='object'&&saved){saved.quizTotal=(Number(saved.quizTotal)||0)+1;if(ok)saved.quizCorrect=(Number(saved.quizCorrect)||0)+1;const i=units[x.u].cards.indexOf(c);if(i>=0){saved.words ||= {};saved.words[x.u+':'+i]=ok?'learned':'review'}if(typeof saveProgress==='function')saveProgress()}return true}
@@ -2740,7 +2741,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  function start(){const existing=read();if(existing&&!existing.completed){state=existing;if(state.pending){state.pending=false;state.step++;if(state.stage===0&&state.step>=3){state.stage=1;state.step=0}else if(state.stage===2&&state.step>=3){state.stage=3;state.step=0}else if(state.stage===3){state.stage=4;state.step=0}save()}}else{const items=choose();if(items.length<10){alert('Za mało słówek do przygotowania misji.');return}const season=Number($('uxUnit')?.value||1);const ds=dialogues.filter(d=>d.u===season);const d=(ds.length?ds:dialogues)[Math.floor(Math.random()*(ds.length||dialogues.length))];state={schema:1,profileId:profile().id,createdAt:new Date().toISOString(),stage:0,step:0,items,dialog:d,correct:0,attempts:0,pending:false,memoryFound:[],memoryOpen:[],memoryDeck:null,completed:false};save()}
   openedFrom=document.activeElement;$('hf201Shade').classList.add('hf201-visible');render();$('hf201Close').focus()
  }
- function close(){if(flipTimer){clearTimeout(flipTimer);flipTimer=null}if(state){if(state.stage>=4){state.completed=true;save()}else if(state.pending){ // pending answer already counted; resume at next question safely
+ function close(){if(flipTimer){clearTimeout(flipTimer);flipTimer=null}if(state){if(state.stage>=4){state.completed=true;state.completedAt=new Date().toISOString();save()}else if(state.pending){ // pending answer already counted; resume at next question safely
    state.pending=false;state.step++;if(state.stage===0&&state.step>=3){state.stage=1;state.step=0}else if(state.stage===2&&state.step>=3){state.stage=3;state.step=0}else if(state.stage===3){state.stage=4;state.step=0}save()
   }else save()}
   $('hf201Shade').classList.remove('hf201-visible');openedFrom?.focus?.()
@@ -2749,10 +2750,10 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   document.body.append(shade);$('hf201Close').onclick=close;shade.addEventListener('click',e=>{if(e.target===shade)close()});shade.addEventListener('keydown',e=>{if(e.key==='Escape')close();if(e.key==='Tab'){const bs=[...shade.querySelectorAll('button:not([disabled])')].filter(x=>x.getClientRects().length);if(!bs.length)return;const first=bs[0],last=bs[bs.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}}});
   const go=$('s15DailyGo');if(go)go.onclick=start;
   const old=$('hf193Shade');if(old)old.setAttribute('aria-hidden','true');
-  const savedMission=read();if(go&&savedMission&&!savedMission.completed)go.textContent='▶ Kontynuuj misję';
+  if(go){const status=node('p','');status.id='s50MissionStatus';status.hidden=true;status.setAttribute('aria-live','polite');go.before(status);}refreshMissionButton();window.addEventListener('pageshow',refreshMissionButton);window.addEventListener('storage',refreshMissionButton);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshMissionButton()});
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(init,80));else setTimeout(init,80);
- window.hfDailyMission20={read,start};
+ window.hfDailyMission20={read,start,refreshMissionButton};
 })();
 </script>
 <style id="hf202Style">
@@ -6653,5 +6654,14 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  .s15-feature .s15-art{opacity:.32}
 }
 @media(prefers-reduced-motion:reduce){.s15-view{animation:none}#s15Shell button{transition:none}}
+</style>
+<style id="s50Styles">
+/* Sprint 50 – scoped UX polish, no storage or sync migrations. */
+#s50MissionStatus{font-weight:750;margin:8px 0;overflow-wrap:anywhere}
+:where(#s15Shell,#hf201Dialog,#hf202Panel,#hf23Modal,#s39Panel) :is(button,select,summary):focus-visible{outline:3px solid #6854d0;outline-offset:3px}
+#s15Shell :is(button,select),#hf201Dialog button,#hf202Panel button,#hf23Modal button,#s39Panel button{min-height:44px}
+#s15Shell :is(.s15-feature,.s15-quick-card,.s10-step,.s15-card),#hf201Content,#hf201Actions{min-width:0;overflow-wrap:anywhere}
+#hf201Actions button,#hf202Panel button,#s39Panel button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:360px){.s15-quick{gap:8px}.s15-quick-card{padding:10px}.s15-seg button{min-width:0;padding-inline:5px;font-size:.82rem}.hf201-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
 </body></html>
