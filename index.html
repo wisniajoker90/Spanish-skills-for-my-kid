@@ -878,8 +878,43 @@ function recordResult(unitIndex,card,correct,source){
  r.level=correct?Math.min(5,(Number(r.level)||0)+1):0;
  const intervals=[0,1,3,7,14,30];
  r.due=now+(correct?intervals[r.level]*86400000:10*60000);
- r.last=now;r.source=source;map[key]=r;saveProgress();window.dispatchEvent(new CustomEvent("franka:s14word",{detail:{u:unitIndex,es:card[1],correct:!!correct,source}}));refreshSmart();
+ r.last=now;r.source=source;map[key]=r;if(!String(source).startsWith('daily51-'))hf51Adaptive.record(unitIndex,card[1],'recognition',correct);else saveProgress();window.dispatchEvent(new CustomEvent("franka:s14word",{detail:{u:unitIndex,es:card[1],correct:!!correct,source}}));refreshSmart();
 }
+
+// Sprint 51: self-reported oral evidence, independent of legacy achievements.
+const hf51Adaptive=(()=>{
+ const DAY=86400000, labels=['Poznaję','Rozpoznaję','Pamiętam','Używam','Utrwaliłem'];
+ const key=(u,es)=>trainingKey(u,es);
+ function evidence(u,es){return Object.values(saved.adaptive51?.[key(u,es)]||{}).filter(x=>x&&Number.isFinite(x.at)).sort((a,b)=>a.at-b.at)}
+ function level(events,legacy){
+  const success=events.filter(e=>e.ok);
+  const recall=success.filter(e=>e.kind==='recall'||e.kind==='use');
+  const use=success.filter(e=>e.kind==='use');
+  const first=recall[0],last=recall[recall.length-1];
+  if(use.length&&first&&last&&last.at-first.at>=7*DAY&&last===events[events.length-1])return 4;
+  if(use.length)return 3;if(recall.length)return 2;
+  if(success.length||legacy?.right>0)return 1;return 0;
+ }
+ function status(u,es,legacy){const events=evidence(u,es),n=level(events,legacy),last=events[events.length-1];let due=legacy?.due||0;
+  if(last){const streak=events.filter(e=>e.kind==='recall'||e.kind==='use').reduce((n,e)=>e.ok?n+1:0,0);due=last.at+(!last.ok?600000:last.kind==='recognition'?DAY:[DAY,DAY,3*DAY,7*DAY,14*DAY,30*DAY][Math.min(5,streak)]);}
+  return {level:n,label:labels[n],due,last,events:events.length};
+ }
+ function record(u,es,kind,ok){const k=key(u,es);saved.adaptive51 ||= {};saved.adaptive51[k] ||= {};const id=crypto.randomUUID?.()||Date.now()+'-'+Math.random().toString(36).slice(2);saved.adaptive51[k][id]={kind,ok:!!ok,at:Date.now()};saveProgress();}
+ function focus(){const chosen=Number(document.getElementById('s8FocusSeason')?.value||document.getElementById('uxUnit')?.value||1);return [1,2,3,4].includes(chosen)?chosen:1;}
+ function exam(){try{const d=JSON.parse(frankaStore.getItem('hiszpanskiFrankaExam13V1')||'{}');return Object.entries(d).filter(([u,v])=>[1,2,3,4].includes(+u)&&Number.isFinite(new Date(v+'T23:59:59').getTime())&&new Date(v+'T23:59:59').getTime()>=Date.now()).sort((a,b)=>String(a[1]).localeCompare(String(b[1])))[0]||null}catch{return null}}
+ function select(all,season,examActive,now=Date.now()){
+  const out=[],used=new Set();const take=(rows,n)=>{for(const x of rows){if(out.length>=n)break;const k=key(x.u,x.es);if(used.has(k))continue;used.add(k);out.push(x)}};
+  const ranked=[...all].sort((a,b)=>((b.hard?4:0)+(b.due?3:0)+(b.fresh?1:0))-((a.hard?4:0)+(a.due?3:0)+(a.fresh?1:0))||a.level-b.level);
+  const school=ranked.filter(x=>x.u===season&&x.school);
+  take(ranked.filter(x=>x.u!==season&&x.due&&x.hard),examActive?1:2);
+  take(school,examActive?9:7);
+  take(ranked.filter(x=>x.u===season),examActive?9:7);
+  take(ranked.filter(x=>x.due||x.hard),10);take(ranked,10);
+  return out.slice(0,10);
+ }
+ return {status,record,focus,exam,select,level,labels};
+})();window.hf51Adaptive=hf51Adaptive;
+
 function trainingState(u,card){
  const r=masteryMap()[trainingKey(u,card[1])];
  if(r)return r;
@@ -2685,9 +2720,9 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  const random=a=>{const x=[...a];for(let i=x.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[x[i],x[j]]=[x[j],x[i]]}return x};
  const unique=a=>{const seen=new Set();return a.filter(x=>{const k=x.u+'|'+norm(x.es);if(seen.has(k))return false;seen.add(k);return true})};
  function candidates(){if(typeof units==='undefined'||typeof masteryMap!=='function')return [];
-  const mastery=masteryMap(),now=Date.now();return unique([1,2,3,4].flatMap(u=>(units[u]?.cards||[]).filter(c=>c?.[1]&&c?.[2]).map(c=>{const r=mastery[trainingKey(u,c[1])];return {u,es:c[1],pl:c[2],emoji:c[0]||'📚',due:!!r&&Number(r.due||0)<=now,hard:!!r&&Number(r.wrong||0)>0&&!isMastered(r),fresh:!r,raw:c}})))}
- function choose(){const all=candidates(),out=[],used=new Set();const take=(arr,n)=>{for(const x of arr){const k=x.u+'|'+norm(x.es);if(used.has(k))continue;out.push({u:x.u,es:x.es,pl:x.pl,emoji:x.emoji});used.add(k);if(out.length>=n)break}};
-  take(random(all.filter(x=>x.due&&x.hard)),3);take(random(all.filter(x=>x.due)),5);take(random(all.filter(x=>x.hard)),6);take(random(all.filter(x=>x.fresh)).sort((a,b)=>a.u-b.u),10);take(random(all),10);return out.slice(0,10)}
+  const mastery=masteryMap(),now=Date.now();return unique([1,2,3,4].flatMap(u=>{const school=new Set((window.frankaSeasons8?.school?.[u]||[]).map(c=>norm(c[1])));return (units[u]?.cards||[]).filter(c=>c?.[1]&&c?.[2]).map(c=>{const r=mastery[trainingKey(u,c[1])],s=hf51Adaptive.status(u,c[1],r);return {u,es:c[1],pl:c[2],emoji:c[0]||'📚',school:school.has(norm(c[1])),due:!!(r||s.events)&&s.due<=now,hard:s.last?!s.last.ok:!!r&&r.wrong>0&&!isMastered(r),fresh:!r&&!s.events,level:s.level,raw:c}})}))}
+ function choose(){const exam=hf51Adaptive.exam(),season=exam?+exam[0]:hf51Adaptive.focus();return hf51Adaptive.select(random(candidates()),season,!!exam).map(({u,es,pl,emoji})=>({u,es,pl,emoji}))}
+
  const dialogues=[{u:1,q:'¡Hola! ¿Cómo te llamas?',a:'Me llamo {name}.',bad:['Tengo frío.','Es una manzana.'],meaning:'Jak się nazywasz?'},{u:1,q:'¿Cómo estás?',a:'Estoy bien, gracias.',bad:['Tengo un libro.','Hace calor.'],meaning:'Jak się czujesz?'},{u:2,q:'¿Qué tiempo hace?',a:'Hace frío.',bad:['Me llamo {name}.','Soy una manzana.'],meaning:'Jaka jest pogoda?'},{u:2,q:'¿Qué tienes?',a:'Tengo un libro.',bad:['Hace sol.','Me llamo {name}.'],meaning:'Co masz?'},{u:3,q:'¿Qué te gusta?',a:'Me gusta jugar al fútbol.',bad:['Hace frío.','Tengo una bufanda.'],meaning:'Co lubisz?'},{u:4,q:'¿Qué quieres?',a:'Quiero agua, por favor.',bad:['Me llamo {name}.','Hace frío.'],meaning:'Czego chcesz?'}];
  const display=s=>String(s).replaceAll('{name}',profile().name);
  function read(){try{const v=JSON.parse(frankaStore.getItem(KEY)||'null');if(v?.schema===1&&v.profileId===profile().id&&Array.isArray(v.items)&&v.items.length>=6&&Number.isInteger(v.stage)&&v.stage>=0&&v.stage<=4)return v}catch(e){}return null}
@@ -2710,8 +2745,16 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  }
  function next(){state.stage++;state.pending=false;state.step=0;state.memoryFound=[];state.memoryOpen=[];save();render()}
  function vocab(){const items=state.items.slice(0,3),x=items[state.step];if(!x){action('Dalej: Memory →',next,true);return}
+  if(state.adaptive===51){oralRecall(x);return}
   const wrong=random(candidates().filter(y=>y.pl!==x.pl&&y.es!==x.es)).slice(0,3).map(y=>y.pl);
   choices(x.emoji+' '+x.es,x.pl,wrong,ok=>{record(x,ok,'daily20-vocab');state.correct+=ok?1:0;state.attempts++;save();say(x.es);action(state.step===items.length-1?'Przejdź do Memory →':'Następne słówko →',()=>{state.step++;state.pending=false;save();render()},true)})
+ }
+
+ function oralRecall(x){const root=$('hf201Content');root.append(node('p','Powiedz po hiszpańsku:','hf201-question'),node('div',x.emoji,'s51-picture'),node('h3',x.pl));
+  const reveal=action('Sprawdź odpowiedź',()=>{reveal.disabled=true;$('hf201Actions').replaceChildren();root.append(node('h3',x.es,'s51-answer'));say(x.es);
+   const answer=ok=>{if(state.pending)return;state.pending=true;hf51Adaptive.record(x.u,x.es,'recall',ok);record(x,ok,'daily51-recall');state.correct+=ok?1:0;state.attempts++;save();$('hf201Actions').replaceChildren();feedback(ok?'¡Muy bien!':'Nic nie szkodzi. Powtórz za lektorem.');action('🔊 Posłuchaj',()=>say(x.es));action('Dalej →',()=>{state.step++;state.pending=false;save();render()},true)};
+   action('Pamiętam',()=>answer(true),true);action('Jeszcze ćwiczę',()=>answer(false));
+  },true);
  }
  function memory(){const items=state.items.slice(3,7);if(items.length<3){feedback('Brak wystarczającej liczby kart.');action('Dalej →',next,true);return}
   if(!Array.isArray(state.memoryDeck)||state.memoryDeck.length!==8){state.memoryDeck=random(items.flatMap((x,i)=>[{i,kind:'es'},{i,kind:'pl'}]));save()}
@@ -2725,10 +2768,17 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   const wrong=random(candidates().filter(y=>y.pl!==x.pl)).slice(0,3).map(y=>y.pl);
   choices('🎧 Co usłyszałeś?',x.pl,wrong,ok=>{record(x,ok,'daily20-listening');state.correct+=ok?1:0;state.attempts++;save();say(x.es);action(state.step===items.length-1?'Przejdź do dialogu →':'Następne nagranie →',()=>{state.step++;state.pending=false;save();render()},true)})
  }
- function dialogue(){const d=state.dialog,answer=display(d.a),others=d.bad.map(display);$('hf201Content').append(node('p','Krótka rozmowa: '+d.meaning));const play=node('button','🔊 Posłuchaj pytania');play.onclick=()=>say(d.q);$('hf201Content').append(play);
+ function dialogue(){const d=state.dialog,answer=display(d.a),others=d.bad.map(display);if(state.adaptive===51){oralDialogue(d,answer);return}$('hf201Content').append(node('p','Krótka rozmowa: '+d.meaning));const play=node('button','🔊 Posłuchaj pytania');play.onclick=()=>say(d.q);$('hf201Content').append(play);
   choices('💬 '+d.q,answer,others,ok=>{ // Record one sentence result through the existing Journey8 event; no lesson completion.
    window.dispatchEvent(new CustomEvent('franka:s7sentence',{detail:{u:d.u,es:d.a.includes('{name}')?display(d.a):d.a,correct:ok}}));state.correct+=ok?1:0;state.attempts++;save();say(d.q+' '+answer);action('🏁 Zakończ misję',next,true)
   })
+ }
+
+ function oralDialogue(d,answer){const root=$('hf201Content');root.append(node('p','Posłuchaj i odpowiedz na głos.','hf201-question'),node('h3',d.q));const listen=node('button','🔊 Posłuchaj pytania');listen.type='button';listen.onclick=()=>say(d.q);root.append(listen);
+  const reveal=action('Sprawdź odpowiedź',()=>{$('hf201Actions').replaceChildren();root.append(node('p','Przykładowa odpowiedź:'),node('h3',answer,'s51-answer'));say(answer);
+   const finish=ok=>{if(state.pending)return;state.pending=true;hf51Adaptive.record(d.u,d.a,'use',ok);window.dispatchEvent(new CustomEvent('franka:s7sentence',{detail:{u:d.u,es:answer,correct:ok}}));state.correct+=ok?1:0;state.attempts++;save();$('hf201Actions').replaceChildren();action('🏁 Zakończ misję',next,true)};
+   action('Udało mi się',()=>finish(true),true);action('Potrzebowałem pomocy',()=>finish(false));
+  },true);
  }
  function summary(){const pct=state.attempts?Math.round(state.correct/state.attempts*100):0;
   const box=node('div',undefined,'hf201-summary');box.append(node('h3','🎉 ¡Excelente, '+profile().name+'!'));
@@ -2738,7 +2788,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   box.append(node('p','Opanowanie materiału może się zmienić; ukończenie lekcji pozostaje niezależne.','hf201-muted'));
   $('hf201Content').append(box);action('Zamknij',close,true);if(typeof updateStats==='function')updateStats()
  }
- function start(){const existing=read();if(existing&&!existing.completed){state=existing;if(state.pending){state.pending=false;state.step++;if(state.stage===0&&state.step>=3){state.stage=1;state.step=0}else if(state.stage===2&&state.step>=3){state.stage=3;state.step=0}else if(state.stage===3){state.stage=4;state.step=0}save()}}else{const items=choose();if(items.length<10){alert('Za mało słówek do przygotowania misji.');return}const season=Number($('uxUnit')?.value||1);const ds=dialogues.filter(d=>d.u===season);const d=(ds.length?ds:dialogues)[Math.floor(Math.random()*(ds.length||dialogues.length))];state={schema:1,profileId:profile().id,createdAt:new Date().toISOString(),stage:0,step:0,items,dialog:d,correct:0,attempts:0,pending:false,memoryFound:[],memoryOpen:[],memoryDeck:null,completed:false};save()}
+ function start(){const existing=read();if(existing&&!existing.completed){state=existing;if(state.pending){state.pending=false;state.step++;if(state.stage===0&&state.step>=3){state.stage=1;state.step=0}else if(state.stage===2&&state.step>=3){state.stage=3;state.step=0}else if(state.stage===3){state.stage=4;state.step=0}save()}}else{const items=choose();if(items.length<10){alert('Za mało słówek do przygotowania misji.');return}const season=Number(hf51Adaptive.exam()?.[0]||hf51Adaptive.focus());const ds=dialogues.filter(d=>d.u===season);const d=(ds.length?ds:dialogues)[Math.floor(Math.random()*(ds.length||dialogues.length))];state={schema:1,adaptive:51,profileId:profile().id,createdAt:new Date().toISOString(),stage:0,step:0,items,dialog:d,correct:0,attempts:0,pending:false,memoryFound:[],memoryOpen:[],memoryDeck:null,completed:false};save()}
   openedFrom=document.activeElement;$('hf201Shade').classList.add('hf201-visible');render();$('hf201Close').focus()
  }
  function close(){if(flipTimer){clearTimeout(flipTimer);flipTimer=null}if(state){if(state.stage>=4){state.completed=true;state.completedAt=new Date().toISOString();save()}else if(state.pending){ // pending answer already counted; resume at next question safely
@@ -6664,4 +6714,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 #hf201Actions button,#hf202Panel button,#s39Panel button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
 @media(max-width:360px){.s15-quick{gap:8px}.s15-quick-card{padding:10px}.s15-seg button{min-width:0;padding-inline:5px;font-size:.82rem}.hf201-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
+
+<script id="s51Ui">(()=>{const init=()=>{const host=document.getElementById('s15ParentSlot');if(!host||document.getElementById('s51Progress'))return;const section=document.createElement('details');section.id='s51Progress';const summary=document.createElement('summary');summary.textContent='Kompetencje językowe – Adaptive Learning';const body=document.createElement('div');section.append(summary,body);host.prepend(section);function draw(){body.replaceChildren();const info=document.createElement('p');info.textContent='Nowe dowody nauki i samoocena ustna. Dawne zaliczenia pozostają bez zmian. To nie jest certyfikat A1.';body.append(info);const counts=[0,0,0,0,0];for(const u of [1,2,3,4])for(const card of units[u].cards){const r=hf51Adaptive.status(u,card[1],masteryMap()[trainingKey(u,card[1])]);counts[r.level]++;}hf51Adaptive.labels.forEach((label,i)=>{const p=document.createElement('p');p.textContent=label+': '+counts[i]+' słów';body.append(p)});const p=document.createElement('p');p.textContent='Samodzielne dialogi (samoocena): '+Object.entries(saved.adaptive51||{}).filter(([k,v])=>Object.values(v).some(e=>e.kind==='use'&&e.ok)).length;body.append(p);}
+section.addEventListener('toggle',()=>{if(section.open)draw()});window.addEventListener('franka:s14word',()=>{if(section.open)draw()});draw()};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init()})();</script>
+<style id="s51Styles">.s51-picture{font-size:clamp(48px,12vw,80px);text-align:center;margin:12px 0}.s51-answer{background:#edf7ef;padding:14px;border-radius:12px;color:#24563b}#hf201Content h3{text-align:center;overflow-wrap:anywhere}#s51Progress p{overflow-wrap:anywhere}</style>
 </body></html>
