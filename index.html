@@ -2251,7 +2251,7 @@ window.frankaLevel14={render,definitions,weekStart};
  <p id="s47StageCount"></p><progress id="s47Meter" aria-labelledby="s47StageCount"></progress>
  <p id="s47Next"></p><button id="s47OpenPath" type="button">Przejdź do ścieżki</button></section>
  <div id="s15ProgressSlots"></div><div id="s47Legacy" hidden></div>
- <details class="s15-card s15-parentfold"><summary>Dla rodzica</summary><div id="s15ParentSlot"></div></details>`;
+ <details class="s15-card s15-parentfold"><summary>Dla rodzica</summary><div id="s15ParentSlot"><details id="s51Progress" class="s51-competency"><summary>Kompetencje językowe – Adaptive Learning</summary><div id="s51CompetencyBody" aria-live="polite"><p>Otwórz, aby zobaczyć wyniki.</p></div></details></div></details>`;
  const dock=make('nav','s15-dock');dock.setAttribute('aria-label','Nawigacja główna');dock.innerHTML=`<button type="button" data-s15-view="today" class="s15-current" aria-current="page"><span class="s15-nav-icon" aria-hidden="true">◉</span>Dziś</button><button type="button" data-s15-view="learning"><span class="s15-nav-icon" aria-hidden="true">▤</span>Nauka</button><button type="button" data-s15-view="progress"><span class="s15-nav-icon" aria-hidden="true">▥</span>Postępy</button>`;
  shell.append(today,learning,progress,dock);main.append(shell);
  const into=(id,selector)=>{const e=$(id),slot=shell.querySelector(selector);if(e&&slot)slot.append(e)};
@@ -6724,7 +6724,26 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 @media(max-width:360px){.s15-quick{gap:8px}.s15-quick-card{padding:10px}.s15-seg button{min-width:0;padding-inline:5px;font-size:.82rem}.hf201-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
 
-<script id="s51Ui">(()=>{const init=()=>{const host=document.getElementById('s15ParentSlot');if(!host||document.getElementById('s51Progress'))return;const section=document.createElement('details');section.id='s51Progress';const summary=document.createElement('summary');summary.textContent='Kompetencje językowe – Adaptive Learning';const body=document.createElement('div');section.append(summary,body);host.prepend(section);function draw(){body.replaceChildren();const info=document.createElement('p');info.textContent='Nowe dowody nauki i samoocena ustna. Dawne zaliczenia pozostają bez zmian. To nie jest certyfikat A1.';body.append(info);const counts=[0,0,0,0,0],seen=new Set();for(const u of [1,2,3,4])for(const card of units[u].cards){const k=trainingKey(u,card[1]);if(seen.has(k))continue;seen.add(k);const r=hf51Adaptive.status(u,card[1],masteryMap()[k]);counts[r.level]++;}hf51Adaptive.labels.forEach((label,i)=>{const p=document.createElement('p');p.textContent=label+': '+counts[i]+' słów';body.append(p)});const p=document.createElement('p');p.textContent='Samodzielne dialogi (samoocena): '+Object.entries(saved.adaptive51||{}).filter(([k,v])=>!seen.has(k)&&Object.values(v).some(e=>e.kind==='use'&&e.ok)).length;body.append(p);}
-section.addEventListener('toggle',()=>{if(section.open)draw()});window.addEventListener('franka:s14word',()=>{if(section.open)draw()});draw()};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init()})();</script>
-<style id="s51Styles">.s51-picture{font-size:clamp(48px,12vw,80px);text-align:center;margin:12px 0}.s51-answer{background:#edf7ef;padding:14px;border-radius:12px;color:#24563b}#hf201Content h3{text-align:center;overflow-wrap:anywhere}#s51Progress p{overflow-wrap:anywhere}</style>
+<script id="s51Ui">
+(()=>{'use strict';
+ function draw(){
+  const body=document.getElementById('s51CompetencyBody');if(!body)return;
+  try{
+   const counts=[0,0,0,0,0],seen=new Set(),map=masteryMap();
+   for(const u of [1,2,3,4])for(const card of units[u].cards){const k=trainingKey(u,card[1]);if(seen.has(k))continue;seen.add(k);counts[hf51Adaptive.status(u,card[1],map[k]).level]++;}
+   const dialogs=Object.entries(saved.adaptive51||{}).filter(([k,v])=>!seen.has(k)&&Object.values(v||{}).some(e=>e?.kind==='use'&&e.ok)).length;
+   const fragment=document.createDocumentFragment(),p=t=>{const el=document.createElement('p');el.textContent=t;return el};
+   fragment.append(p('Nowe dowody nauki i samoocena ustna. Dawne zaliczenia pozostają bez zmian. To nie jest certyfikat A1.'));
+   const grid=document.createElement('div');grid.className='s51-level-grid';
+   hf51Adaptive.labels.forEach((label,i)=>{const tile=document.createElement('div'),name=document.createElement('span'),count=document.createElement('strong');name.textContent=label;count.textContent=String(counts[i]);tile.append(name,count);grid.append(tile)});fragment.append(grid,p('Samodzielne dialogi (samoocena): '+dialogs));body.replaceChildren(fragment);
+  }catch(e){body.textContent='Nie udało się odczytać kompetencji. Otwórz sekcję ponownie.';console.warn('S51 competency render',e);}
+ }
+ function init(){const section=document.getElementById('s51Progress');if(!section)return false;if(!section.dataset.s51Ready){section.dataset.s51Ready='1';section.addEventListener('toggle',()=>{if(section.open)draw()});section.closest('.s15-parentfold')?.addEventListener('toggle',()=>{if(section.open)draw()});}draw();return true;}
+ function ready(){init();if(!document.getElementById('s51Progress')){const observer=new MutationObserver(()=>{if(init())observer.disconnect()});observer.observe(document.body,{childList:true,subtree:true});setTimeout(()=>observer.disconnect(),10000)}}
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ready,{once:true});else ready();
+ for(const event of ['franka:s14word','franka:s7sentence','franka:profile-changed','storage','pageshow'])window.addEventListener(event,()=>{if(document.getElementById('s51Progress')?.open)draw()});
+ document.addEventListener('click',e=>{if(e.target.closest?.('[data-s15-view="progress"]'))draw()});
+})();
+</script>
+<style id="s51Styles">.s51-picture{font-size:clamp(48px,12vw,80px);text-align:center;margin:12px 0}.s51-answer{background:#edf7ef;padding:14px;border-radius:12px;color:#24563b}#hf201Content h3{text-align:center;overflow-wrap:anywhere}#s51Progress p{overflow-wrap:anywhere}#s51Progress{margin:12px 0;padding:12px;border:1px solid #e3daf8;border-radius:12px;background:#faf8ff}#s51Progress>summary{display:list-item;cursor:pointer;font-weight:750;color:#5340b4;min-height:44px;padding:8px 0;box-sizing:border-box}.s51-level-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.s51-level-grid>div{display:grid;gap:4px;padding:10px;background:white;border:1px solid #e3daf8;border-radius:10px;overflow-wrap:anywhere}.s51-level-grid strong{font-size:1.25rem;color:#44338f}</style>
 </body></html>
