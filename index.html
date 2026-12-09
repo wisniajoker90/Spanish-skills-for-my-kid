@@ -907,7 +907,15 @@ const hf51Adaptive=(()=>{
   const out=[],used=new Set();const take=(rows,n)=>{for(const x of rows){if(out.length>=n)break;const k=key(x.u,x.es);if(used.has(k))continue;used.add(k);out.push(x)}};
   const ranked=[...all].sort((a,b)=>((b.hard?4:0)+(b.due?3:0)+(b.fresh?1:0))-((a.hard?4:0)+(a.due?3:0)+(a.fresh?1:0))||a.level-b.level);
   const school=ranked.filter(x=>x.u===season&&x.school);
-  take(ranked.filter(x=>x.u!==season&&x.due&&x.hard),examActive?1:2);
+  // S51.1: reserve an oral slot for proven recall, not merely recognition.
+  // Prefer current school material; keep the existing other-season budget.
+  const contextual=school.find(x=>x.level>=2&&x.level<4)
+    ||(!examActive&&ranked.find(x=>x.u===season&&x.level>=2&&x.level<4))
+    ||(!examActive&&ranked.find(x=>x.u!==season&&x.level>=2&&x.level<4));
+  if(contextual)take([contextual],1);
+  const externalBudget=examActive?1:2;
+  const externalUsed=out.filter(x=>x.u!==season).length;
+  take(ranked.filter(x=>x.u!==season&&x.due&&x.hard),out.length+Math.max(0,externalBudget-externalUsed));
   take(school,examActive?9:7);
   take(ranked.filter(x=>x.u===season),examActive?9:7);
   take(ranked.filter(x=>x.due||x.hard),10);take(ranked,10);
