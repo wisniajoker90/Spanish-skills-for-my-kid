@@ -6353,7 +6353,7 @@ for(let round=0;round<5;round++){
    (remote.name!==localProfile.name||(remote.avatar&&remote.avatar!==localProfile.avatar));
  const identity=changedProfile?{name:remote.name,avatar:remote.avatar||localProfile.avatar}:null;
  const finalState={remoteId:state.remoteId,generation,metadataVersion:remote.metadataVersion??0,base:remote.snapshot.data.records,revision:remote.revision,pending:null,lastSync:Date.now()};
- if(!options.automatic&&!identity&&C.same(now,remote.snapshot.data.records)){saveState(id,finalState);waitingForHome=false;autoLabel('Zapis na serwerze potwierdzony o '+new Date(finalState.lastSync).toLocaleTimeString('pl-PL'));status('Zapis na serwerze potwierdzony.');return;}
+ if(!options.automatic&&!options.forceRefresh&&!identity&&C.same(now,remote.snapshot.data.records)){saveState(id,finalState);waitingForHome=false;autoLabel('Zapis na serwerze potwierdzony o '+new Date(finalState.lastSync).toLocaleTimeString('pl-PL'));status('Zapis na serwerze potwierdzony.');return;}
  if(options.automatic){
   if(!autoEnabled())return;
   if(!identity&&C.same(now,remote.snapshot.data.records)){diagnosticRemote={id:state.remoteId,revision:remote.revision,records:remote.snapshot.data.records,at:Date.now()};saveState(id,finalState);waitingForHome=false;autoLabel('Zapis na serwerze potwierdzony o '+new Date(finalState.lastSync).toLocaleTimeString('pl-PL'));status('Zapis na serwerze potwierdzony.');return;}
@@ -6391,7 +6391,7 @@ $('Publish').onclick=()=>action(async()=>{
  if(remote.snapshot.data.originId!==attempt.originId||(remote.generation??0)>0)throw Error('Wybierz właściwy profil z listy rodzinnej.');
  ensureActive(id);
  S.commit(localStorage,{[key(id)]:JSON.stringify({remoteId,generation:0,base:attempt.records,revision:remote.revision,pending:null}),[initKey]:null,[autoKey(id)]:'1'});
- await sync(id);
+ await sync(id,{forceRefresh:true});
 });
 async function downloadProfile(remoteId){
  const sourceId=active(),remote=readRemote(await request('/v1/profiles/'+remoteId));ensureActive(sourceId);
