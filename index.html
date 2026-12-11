@@ -6277,6 +6277,7 @@ const host=document.querySelector('#fs37Linked');if(!host)return;host.append(box
 const $=id=>document.getElementById('fs37Learning'+id),meta=()=>window.hfProfiles19.getMeta(),active=()=>meta().active,key=id=>'hf37:learning:'+id;
 let networkEpoch=0,offlineHint=!navigator.onLine;const requests=new Set();
 let busy=false,waitingForHome=false,autoBlocked=false,failures=0,nextAuto=Date.now()+2000,lastInteraction=Date.now();
+let diagnosticRemote=null;
 const autoKey=id=>'hf37:auto:'+id;
 const backupKey=id=>'hf37:last-backup:'+id;
 const initKeyFor=id=>'hf37:init:'+id;
@@ -6354,8 +6355,8 @@ for(let round=0;round<5;round++){
  const finalState={remoteId:state.remoteId,generation,metadataVersion:remote.metadataVersion??0,base:remote.snapshot.data.records,revision:remote.revision,pending:null,lastSync:Date.now()};
  if(options.automatic){
   if(!autoEnabled())return;
-  if(!identity&&C.same(now,remote.snapshot.data.records)){saveState(id,finalState);waitingForHome=false;autoLabel('Zapis na serwerze potwierdzony o '+new Date(finalState.lastSync).toLocaleTimeString('pl-PL'));status('Zapis na serwerze potwierdzony.');return;}
-  if(!safeToRefresh()){waitingForHome=true;autoLabel('Twój postęp wysłany · zmiany z drugiego urządzenia pokażemy po powrocie na Dziś');status('Zmiany są pobrane. Widok odświeży się automatycznie na ekranie Dziś.');return;}
+  if(!identity&&C.same(now,remote.snapshot.data.records)){diagnosticRemote={id:state.remoteId,revision:remote.revision,records:remote.snapshot.data.records,at:Date.now()};saveState(id,finalState);waitingForHome=false;autoLabel('Zapis na serwerze potwierdzony o '+new Date(finalState.lastSync).toLocaleTimeString('pl-PL'));status('Zapis na serwerze potwierdzony.');return;}
+  if(!safeToRefresh()){waitingForHome=true;diagnosticRemote={id:state.remoteId,revision:remote.revision,records:remote.snapshot.data.records,at:Date.now()};autoLabel('Twój postęp wysłany · zmiany z drugiego urządzenia pokażemy po powrocie na Dziś');status('Zmiany są pobrane. Widok odświeży się automatycznie na ekranie Dziś.');return;}
  }
  waitingForHome=false;apply(id,remote.snapshot.data.records,finalState,identity);return;
 }
@@ -6452,7 +6453,7 @@ window.hf41Profiles={
  },
  updateFamily:(id,data)=>request('/v1/learning-profiles/'+id,'POST',data)
 };
-$('Sync').onclick=()=>action(()=>sync(active()));
+$('Sync').onclick=()=>action(()=>sync(active()),false);
 $('History').onclick=()=>action(async()=>{const list=$('Versions');list.replaceChildren();const result=await request('/v1/profiles/'+linkedId(active())+'/history');if(!result.versions.length){status('Nie ma jeszcze wcześniejszych wersji. Kopia powstanie przy pierwszej zmianie wspólnego postępu.');return;}for(const v of result.versions){const button=node('button','Pobierz kopię wersji '+v.revision);button.onclick=()=>action(async()=>{const r=readRemote(await request('/v1/profiles/'+linkedId(active())+'/history/'+v.revision)),blob=new Blob([JSON.stringify(exportBackup(C.materialize(r.snapshot.data.records),'Franek — kopia wersji '+v.revision),null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=node('a');a.href=url;a.download='hiszpanski-franka-sync-kopia-'+v.revision+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);status('Pobrano kopię. Jej import doda nowy profil.');},false);list.append(button);}status('Poprzednie wersje można pobrać bez zmiany bieżących danych.');},false);
 $('Auto').onchange=()=>{
  const enabled=$('Auto').checked;
@@ -6498,6 +6499,27 @@ document.addEventListener('family-device-joined',()=>{
 document.getElementById('fs37Launch')?.addEventListener('click',()=>{choices.replaceChildren();onboarding()});
 onboarding();
 
+// Sprint 51.5: read-only comparison; no tokens or full snapshots in diagnostic exports.
+const diag=node('details');diag.id='s515Diagnostics';diag.style.cssText='margin-top:16px;border:1px solid #c9d7e6;border-radius:12px;padding:12px;overflow-wrap:anywhere';
+diag.innerHTML='<summary>Diagnostyka Family Sync · 51.5 TEST</summary><p>Porównanie nie zmienia danych na serwerze ani na urządzeniu.</p><pre id="s515Report" style="white-space:pre-wrap;font:inherit"></pre><div style="display:grid;gap:8px"><button type="button" id="s515Check">Sprawdź zgodność danych</button><button type="button" id="s515Sync">Wymuś bezpieczną synchronizację</button><button type="button" id="s515Export">Eksport raportu diagnostycznego</button></div>';
+box.append(diag);
+const dget=id=>document.getElementById(id);
+function metrics(records){
+ const read=k=>JSON.parse(records['hiszpanskiFranka'+k]||'{}');
+ const path=read('Path10V2'),practice=read('A1Practice39V1'),progress=read('ProgressV1');
+ const stages=window.frankaPath10.stages(2);
+ const done=stages.filter(s=>window.frankaPath10.completion(2,s,path,practice)?.done).length;
+ return {points:progress.points??0,inviernoDone:done,inviernoTotal:stages.length,inviernoPercent:stages.length?Math.round(done/stages.length*100):0};
+}
+function diagnostic(){
+ const state=readState(active()),local=C.shared(window.frankaStore.dump()),remote=diagnosticRemote?.id===state?.remoteId?diagnosticRemote:null;
+ return {version:'51.5 TEST',profile:meta().profiles.find(p=>p.id===active())?.name,remoteId:state?.remoteId??null,localRevision:state?.revision??null,serverRevision:remote?.revision??null,lastSync:state?.lastSync?new Date(state.lastSync).toISOString():null,checkedAt:remote?new Date(remote.at).toISOString():null,auto:autoEnabled(),pending:!!state?.pending,localDiffersFromBase:state? !C.same(local,state.base):null,waitingForHome,blocked:autoBlocked,local:metrics(local),server:remote?metrics(remote.records):null,identical:remote?C.same(local,remote.records):null};
+}
+function drawDiag(){try{dget('s515Report').textContent=JSON.stringify(diagnostic(),null,2)}catch(e){dget('s515Report').textContent='Nie można odczytać raportu: '+e.message}}
+diag.addEventListener('toggle',()=>{if(diag.open)drawDiag()});
+dget('s515Check').onclick=async()=>{if(busy)return;const id=active(),state=readState(id);if(!state?.remoteId){status('Najpierw połącz profil.');return}try{const remote=readRemote(await request('/v1/profiles/'+state.remoteId));ensureActive(id);diagnosticRemote={id:state.remoteId,revision:remote.revision,records:remote.snapshot.data.records,at:Date.now()};drawDiag();}catch(e){diagnosticRemote=null;drawDiag();status('Diagnostyka: '+e.message)}};
+dget('s515Sync').onclick=()=>action(()=>sync(active()),false);
+dget('s515Export').onclick=()=>{try{const url=URL.createObjectURL(new Blob([JSON.stringify(diagnostic(),null,2)],{type:'application/json'}));const a=node('a');a.href=url;a.download='franka-sync-diagnostyka.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500)}catch(e){status(e.message)}};
 document.getElementById('fs37Launch')?.addEventListener('click',refresh);refresh();autoLabel(autoEnabled()?'Sprawdzam zapis postępu…':'Synchronizacja ręczna');
 })();
 </script>
