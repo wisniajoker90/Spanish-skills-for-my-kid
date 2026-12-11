@@ -31,14 +31,32 @@ test('S40 — one season follows the learner from dialogues to games',async({pag
  const seasons=page.getByRole('group',{name:'Sezon',exact:true});
  const tiles=seasons.getByRole('button');
  await expect(tiles).toHaveCount(4);
- const bounds=await tiles.evaluateAll(buttons=>buttons.map(button=>{
-  const {x,y,height}=button.getBoundingClientRect();
-  return {x,y,height};
- }));
- expect(bounds[0].y).toBe(bounds[1].y);
- expect(bounds[2].y).toBe(bounds[3].y);
+ // Wait for fonts and measure the final grid rather than a transition frame.
+ await page.evaluate(async()=>{await document.fonts.ready;});
+ const bounds=await tiles.evaluateAll(async buttons=>{
+  const measure=()=>buttons.map(button=>{
+   const {x,y,height}=button.getBoundingClientRect();
+   return {x,y,height};
+  });
+  const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+  let previous=measure(),stable=0;
+  for(let i=0;i<120;i++){
+   await frame();
+   const current=measure();
+   stable=current.every((r,j)=>['x','y','height'].every(k=>Math.abs(r[k]-previous[j][k])<0.01))?stable+1:0;
+   if(stable>=3)return current;
+   previous=current;
+  }
+  throw new Error('Season grid did not settle');
+ });
+ // A subpixel tolerance preserves the two-column alignment requirement.
+ const tolerance=0.5;
+ expect(Math.abs(bounds[0].y-bounds[1].y)).toBeLessThanOrEqual(tolerance);
+ expect(Math.abs(bounds[2].y-bounds[3].y)).toBeLessThanOrEqual(tolerance);
  expect(bounds[2].y).toBeGreaterThan(bounds[0].y);
- expect(bounds[0].x).toBe(bounds[2].x);
+ expect(Math.abs(bounds[0].x-bounds[2].x)).toBeLessThanOrEqual(tolerance);
+ expect(Math.abs(bounds[1].x-bounds[3].x)).toBeLessThanOrEqual(tolerance);
+ expect(bounds[1].x).toBeGreaterThan(bounds[0].x);
  expect(bounds.every(({height})=>height>=90)).toBe(true);
  const mobile=await seasons.boundingBox();
  expect(mobile.x).toBeLessThanOrEqual(9);

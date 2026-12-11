@@ -6246,7 +6246,7 @@ function mergeNode(b,l,r,path){
   if(path[0]==='hiszpanskiFrankaSmart7V1'&&path[1]==='sentences'&&path.length===3){if(same(r,b))return clone(l);const out={...clone((l.last??0)>(r.last??0)?l:r),right:mergeNode(b?.right,l.right,r.right,[...path,'right']),wrong:mergeNode(b?.wrong,l.wrong,r.wrong,[...path,'wrong']),streak:Math.min(l.streak??0,r.streak??0),due:Math.min(l.due??0,r.due??0)};return out;}
   if(path[0]==='hiszpanskiFrankaJourney8V1'&&path[1]==='entries'&&path.length===3){if(same(r,b))return clone(l);const out={...clone(r),right:mergeNode(b?.right,l.right,r.right,[...path,'right']),wrong:mergeNode(b?.wrong,l.wrong,r.wrong,[...path,'wrong']),streak:Math.min(l.streak??0,r.streak??0),next:Math.min(l.next??0,r.next??0),days:arrayMerge(b?.days,l.days||[],r.days||[],[...path,'days'])};return out;}
   if(path[0]==='hiszpanskiFrankaPath10V2'&&path.length===3){
-   const chosen=String(l.date||'')>String(r.date||'')?l:r;
+   const chosen=!!l.done!==!!r.done?(l.done?l:r):String(l.date||'')>String(r.date||'')?l:r;
    const out={...clone(chosen),done:!!(l.done||r.done)};
    if([b,l,r].some(value=>value?.done&&!value.requiredSpeaking))delete out.requiredSpeaking;
    return out;
@@ -6346,13 +6346,14 @@ for(let round=0;round<5;round++){
   const merged=C.merge(pending.before,pending.after,remote.snapshot.data.records),snap={schema:1,data:{...remote.snapshot.data,records:merged,applied:[...remote.snapshot.data.applied,pending.id]}};
   try{const r=await request(path,'PUT',{baseRevision:remote.revision,generation,snapshot:snap});remote={...remote,revision:r.revision,snapshot:snap};}catch(e){if(e.status===409)continue;throw e;}
  }
- ensureActive(id);const now=C.shared(window.frankaStore.dump());
+ ensureActive(id);diagnosticRemote={id:state.remoteId,revision:remote.revision,records:remote.snapshot.data.records,at:Date.now()};const now=C.shared(window.frankaStore.dump());
  if(!C.same(now,pending.after)){state={...state,pending:{id:crypto.randomUUID(),before:pending.after,after:now}};saveState(id,state);continue;}
  const localProfile=meta().profiles.find(p=>p.id===id);
  const changedProfile=(remote.metadataVersion??0)>(state.metadataVersion??0)&&
    (remote.name!==localProfile.name||(remote.avatar&&remote.avatar!==localProfile.avatar));
  const identity=changedProfile?{name:remote.name,avatar:remote.avatar||localProfile.avatar}:null;
  const finalState={remoteId:state.remoteId,generation,metadataVersion:remote.metadataVersion??0,base:remote.snapshot.data.records,revision:remote.revision,pending:null,lastSync:Date.now()};
+ if(!options.automatic&&!identity&&C.same(now,remote.snapshot.data.records)){saveState(id,finalState);waitingForHome=false;autoLabel('Zapis na serwerze potwierdzony o '+new Date(finalState.lastSync).toLocaleTimeString('pl-PL'));status('Zapis na serwerze potwierdzony.');return;}
  if(options.automatic){
   if(!autoEnabled())return;
   if(!identity&&C.same(now,remote.snapshot.data.records)){diagnosticRemote={id:state.remoteId,revision:remote.revision,records:remote.snapshot.data.records,at:Date.now()};saveState(id,finalState);waitingForHome=false;autoLabel('Zapis na serwerze potwierdzony o '+new Date(finalState.lastSync).toLocaleTimeString('pl-PL'));status('Zapis na serwerze potwierdzony.');return;}
@@ -6512,10 +6513,11 @@ function metrics(records){
  return {points:progress.points??0,inviernoDone:done,inviernoTotal:stages.length,inviernoPercent:stages.length?Math.round(done/stages.length*100):0};
 }
 function diagnostic(){
- const state=readState(active()),local=C.shared(window.frankaStore.dump()),remote=diagnosticRemote?.id===state?.remoteId?diagnosticRemote:null;
+ const state=readState(active()),local=C.shared(window.frankaStore.dump()),remote=state&&diagnosticRemote?.id===state.remoteId?diagnosticRemote:null;
  return {version:'51.5 TEST',profile:meta().profiles.find(p=>p.id===active())?.name,remoteId:state?.remoteId??null,localRevision:state?.revision??null,serverRevision:remote?.revision??null,lastSync:state?.lastSync?new Date(state.lastSync).toISOString():null,checkedAt:remote?new Date(remote.at).toISOString():null,auto:autoEnabled(),pending:!!state?.pending,localDiffersFromBase:state? !C.same(local,state.base):null,waitingForHome,blocked:autoBlocked,local:metrics(local),server:remote?metrics(remote.records):null,identical:remote?C.same(local,remote.records):null};
 }
 function drawDiag(){try{dget('s515Report').textContent=JSON.stringify(diagnostic(),null,2)}catch(e){dget('s515Report').textContent='Nie można odczytać raportu: '+e.message}}
+setInterval(()=>{if(diag.open&&diag.getClientRects().length)drawDiag()},1500);
 diag.addEventListener('toggle',()=>{if(diag.open)drawDiag()});
 dget('s515Check').onclick=async()=>{if(busy)return;const id=active(),state=readState(id);if(!state?.remoteId){status('Najpierw połącz profil.');return}try{const remote=readRemote(await request('/v1/profiles/'+state.remoteId));ensureActive(id);diagnosticRemote={id:state.remoteId,revision:remote.revision,records:remote.snapshot.data.records,at:Date.now()};drawDiag();}catch(e){diagnosticRemote=null;drawDiag();status('Diagnostyka: '+e.message)}};
 dget('s515Sync').onclick=()=>action(()=>sync(active()),false);

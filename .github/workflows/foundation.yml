@@ -2,7 +2,7 @@ name: Sprint 28.4 - Verified Pages Release
 
 on:
   push:
-    branches: [main]
+    branches: [main, test]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -61,6 +61,38 @@ jobs:
 
       - name: Require exactly 96 clean passes (no skips, failures or flaky tests)
         run: node scripts/verify-results.cjs test-results/regression.json
+
+      - name: Verify Sprint 40 navigation, offline copy and parked quiz
+        run: npx playwright test tests/sprint40-ux.spec.js --forbid-only --reporter=list --output=test-results/sprint40
+
+      - name: Verify independent profiles and backward compatibility
+        run: |
+          node --test family-sync/sprint41/worker.test.mjs
+          npx playwright test tests/sprint41-profiles.spec.js --forbid-only --reporter=list --output=test-results/sprint41
+
+      - name: Verify oral recall, model audio and sync-safe history
+        run: npx playwright test tests/sprint42-review.spec.js --forbid-only --reporter=list --output=test-results/sprint42
+
+      - name: Verify A1 listening, spoken evidence and resuming safely
+        run: npx playwright test tests/sprint43-a1-check.spec.js --forbid-only --reporter=list --output=test-results/sprint43
+
+      - name: Verify listening and spoken responses in the seasonal journey
+        run: npx playwright test tests/sprint44-listen-and-react.spec.js --forbid-only --reporter=list --output=test-results/sprint44
+
+      - name: Verify Invierno vocabulary across lessons, games and assessments
+        run: npx playwright test tests/invierno-navidad.spec.js --forbid-only --reporter=list --output=test-results/invierno-navidad
+
+      - name: Verify the mobile progress summary and dated parent statistics
+        run: npx playwright test tests/sprint47-progress.spec.js --forbid-only --reporter=list --output=test-results/sprint47
+
+      - name: Verify required speaking stages and legacy access
+        run: npx playwright test tests/sprint48-speaking-path.spec.js --forbid-only --reporter=list --output=test-results/sprint48
+
+      - name: Verify lesson audio recovery
+        run: npx playwright test tests/lesson-audio-recovery.spec.js --forbid-only --reporter=list --output=test-results/lesson-audio
+
+      - name: Verify Sprint 51.5 three-device merge and local recovery
+        run: node --test family-sync/learning.test.cjs family-sync/sprint515.test.cjs
 
       # No modifications to index.html/tests. A controlled, intentional failure
       # proves the release gate blocks publishing even when all 96 tests pass.
