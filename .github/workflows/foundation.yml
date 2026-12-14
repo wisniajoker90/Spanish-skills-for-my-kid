@@ -91,6 +91,9 @@ jobs:
       - name: Verify lesson audio recovery
         run: npx playwright test tests/lesson-audio-recovery.spec.js --forbid-only --reporter=list --output=test-results/lesson-audio
 
+      - name: Verify Sprint 51.5 three-device merge and local recovery
+        run: node --test family-sync/learning.test.cjs family-sync/sprint515.test.cjs
+
       # No modifications to index.html/tests. A controlled, intentional failure
       # proves the release gate blocks publishing even when all 96 tests pass.
       - name: Manual negative gate test - deliberately block deployment

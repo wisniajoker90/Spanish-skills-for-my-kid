@@ -7,7 +7,7 @@ const {ready,progressKey}=require('./helpers');
 const PROD='https://franka-family-sync.wisniajoker90.workers.dev';
 const TEST='https://franka-family-sync-test.wisniajoker90.workers.dev';
 const legacy='00000000-0000-4000-8000-000000000037';
-const token={parent:'11'.repeat(32),learner:'22'.repeat(32)};
+const token={parent:'11'.repeat(32),learner:'22'.repeat(32),learner2:'33'.repeat(32)};
 const fixtures=path.join(__dirname,'../family-sync/sprint41');
 
 async function openParent(page){
@@ -36,7 +36,7 @@ function sqliteFixture(){
  raw.prepare('INSERT INTO families VALUES(?,?)').run(family,1);
  for(const [role,key] of Object.entries(token)){
   const digest=require('node:crypto').createHash('sha256').update(key).digest('hex');
-  raw.prepare('INSERT INTO devices(id,family_id,name,role,token_hash,created_at) VALUES(?,?,?,?,?,?)').run(role,family,role,role,digest,1);
+  raw.prepare('INSERT INTO devices(id,family_id,name,role,token_hash,created_at) VALUES(?,?,?,?,?,?)').run(role,family,role,role==='parent'?'parent':'learner',digest,1);
  }
  const snapshot={schema:1,data:{kind:'learning-v1',originId:'legacy-s41',applied:[],records:{[progressKey]:JSON.stringify({points:108})}}};
  raw.prepare('INSERT INTO profiles(id,family_id,name,revision,snapshot_json,updated_at) VALUES(?,?,?,?,?,?)').run(legacy,family,'Franek TEST',1,JSON.stringify(snapshot),1);
@@ -51,20 +51,20 @@ function sqliteFixture(){
  }}};
  return {raw,env};
 }
-async function connect(context,role,fixture){
+async function connect(context,role,fixture,{bind=false}={}){
  const {default:productionWorker}=await import('../family-sync/sprint41/worker.mjs');
  const {default:testWorker}=await import('../family-sync/sprint41/worker-test.mjs');
- await context.addInitScript(({role,key,legacy,progressKey})=>{
+ await context.addInitScript(({role,key,legacy,progressKey,bind})=>{
   if(localStorage.getItem('s41:fixture'))return;
   localStorage.setItem('s41:fixture','1');
-  for(const deviceKey of ['family-sync-production37','family-sync-pilot37'])localStorage.setItem(deviceKey,JSON.stringify({token:key,role,name:role,events:[],pending:[]}));
-  if(role==='parent'){
+  for(const deviceKey of ['family-sync-production37','family-sync-pilot37'])localStorage.setItem(deviceKey,JSON.stringify({token:key,role:role==='parent'?'parent':'learner',name:role,events:[],pending:[]}));
+  if(role==='parent'||bind){
    const profile='franek',base={[progressKey]:JSON.stringify({points:108})};
    localStorage.setItem('hf18:meta',JSON.stringify({schema:1,active:profile,profiles:[{id:profile,name:'Franek TEST'}]}));
    localStorage.setItem('hf18:p:'+profile+':'+progressKey,base[progressKey]);
    for(const prefix of ['hf37','hf37prod'])localStorage.setItem(prefix+':learning:'+profile,JSON.stringify({remoteId:legacy,revision:1,base,pending:null}));
   }
- },{role,key:token[role],legacy,progressKey});
+ },{role,key:token[role],legacy,progressKey,bind});
  for(const origin of [PROD,TEST])await context.route(origin+'/**',async route=>{
   const q=route.request(),url=new URL(q.url()),headers=new Headers(await q.allHeaders());
   const worker=origin===PROD?productionWorker:testWorker;
@@ -202,4 +202,43 @@ test('S46 — pending linked progress is visible and prevents local removal',asy
   await page.locator('#s41FamilyActions summary').getByText('Franek TEST',{exact:true}).click();
   await expect(page.locator('#s41FamilyActions')).toContainText('we wszystkich urządzeniach');
  }finally{fixture.raw.close();}
+});
+
+test('S515 — three independent browsers converge after offline progress and repeat sync',async({browser,baseURL})=>{
+ const fixture=sqliteFixture(),contexts=[],pages=[];
+ try{
+  for(const [role,viewport] of [['parent',{width:390,height:844}],['learner',{width:360,height:800}],['learner2',{width:1280,height:900}]]){
+   const context=await browser.newContext({baseURL,viewport,serviceWorkers:'block'});contexts.push(context);
+   await connect(context,role,fixture,{bind:true});
+   const page=await context.newPage();pages.push(page);await ready(page);
+   await expect.poll(()=>page.evaluate(k=>JSON.parse(frankaStore.getItem(k)).points,progressKey)).toBe(108);
+  }
+  for(const context of contexts)await context.setOffline(true);
+  for(let i=0;i<pages.length;i++){
+   await pages[i].evaluate(({k,i})=>{
+    const p=JSON.parse(frankaStore.getItem(k));p.points+=10*(i+1);
+    p.adaptive51={'2|hola':{['device'+i]:{kind:'recall',ok:true,at:1797000000000+i}}};
+    frankaStore.setItem(k,JSON.stringify(p));
+    const steps=frankaPath10.stages(2).filter(s=>s.kind==='school');
+    frankaStore.setItem('hiszpanskiFrankaPath10V2',JSON.stringify({2:{[steps[i].id]:{done:true,date:'2026-12-11'}}}));
+   },{k:progressKey,i});
+  }
+  for(const context of contexts)await context.setOffline(false);
+  const remote=()=>JSON.parse(fixture.raw.prepare('SELECT snapshot_json FROM profiles WHERE id=?').get(legacy).snapshot_json).data.records;
+  for(let i=0;i<pages.length;i++){
+   const page=pages[i];await openSync(page);
+   await page.locator('#fs37LearningSync').click();
+   await expect.poll(()=>JSON.parse(remote()[progressKey]).points).toBe(108+10*(i+1)*(i+2)/2);
+  }
+  for(const page of pages){
+   await page.reload();await openSync(page);await page.locator('#fs37LearningSync').click();
+   await expect.poll(()=>page.evaluate(k=>JSON.parse(frankaStore.getItem(k)).points,progressKey)).toBe(168);
+   await expect.poll(()=>page.evaluate(()=>Object.values(JSON.parse(frankaStore.getItem('hiszpanskiFrankaPath10V2'))[2]).filter(x=>x.done).length)).toBe(3);
+   await expect.poll(()=>page.evaluate(k=>Object.keys(JSON.parse(frankaStore.getItem(k)).adaptive51['2|hola']).length,progressKey)).toBe(3);
+   await page.reload();await openSync(page);await page.locator('#fs37LearningSync').click();
+   await expect(page.locator('#fs37LearningStatus')).toContainText('Zapis na serwerze potwierdzony');
+  }
+  expect(JSON.parse(remote()[progressKey]).points).toBe(168);
+  expect(Object.keys(JSON.parse(remote()[progressKey]).adaptive51['2|hola']).sort()).toEqual(['device0','device1','device2']);
+ }finally{for(const context of contexts)await context.close();fixture.raw.close()}
 });
