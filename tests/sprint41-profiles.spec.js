@@ -242,3 +242,40 @@ test('S515 — three independent browsers converge after offline progress and re
   expect(Object.keys(JSON.parse(remote()[progressKey]).adaptive51['2|hola']).sort()).toEqual(['device0','device1','device2']);
  }finally{for(const context of contexts)await context.close();fixture.raw.close()}
 });
+
+test('S5152 — stale revision with acknowledged pending operation and additional offline progress recovers without duplication',async({page,context})=>{
+ const fixture=sqliteFixture();
+ try{
+  await connect(context,'parent',fixture);
+  await ready(page);
+  const old=await page.evaluate(k=>{
+   const C=hf37LearningCore,P='hiszpanskiFrankaPath10V2',ids=frankaPath10.stages(2).filter(s=>s.kind==='school').slice(0,3).map(s=>s.id);
+   const build=(points,steps)=>C.shared({[k]:JSON.stringify({points}),[P]:JSON.stringify({2:Object.fromEntries(steps.map(id=>[id,{done:true,date:'2026-12-09'}]))})});
+   const before=build(140,[]),after=build(146,[ids[0]]),local=build(148,[ids[0],ids[1]]),remote=build(166,[ids[0],ids[2]]);
+   for(const [key,value] of Object.entries(local))frankaStore.setItem(key,value);
+   const binding={remoteId:'00000000-0000-4000-8000-000000000037',revision:204,base:before,pending:{id:'old-acknowledged',before,after},lastSync:1796832326613};
+   for(const prefix of ['hf37','hf37prod'])localStorage.setItem(prefix+':learning:franek',JSON.stringify(binding));
+   return {remote};
+  },progressKey);
+  const snapshot={schema:1,data:{kind:'learning-v1',originId:'legacy-s41',applied:['old-acknowledged'],records:old.remote}};
+  fixture.raw.prepare('UPDATE profiles SET revision=?,snapshot_json=? WHERE id=?').run(268,JSON.stringify(snapshot),legacy);
+  await openSync(page);
+  await page.locator('#s515Diagnostics summary').click();
+  await page.locator('#s515Check').click();
+  await expect.poll(async()=>JSON.parse(await page.locator('#s515Report').textContent()).pendingAlreadyApplied).toBe(true);
+  await page.locator('#s515Sync').click();
+  await expect.poll(()=>page.evaluate(k=>JSON.parse(frankaStore.getItem(k)).points,progressKey)).toBe(168);
+  await expect.poll(()=>page.evaluate(()=>hf41Profiles.localState('franek').revision)).toBe(269);
+  expect(await page.evaluate(()=>hf41Profiles.localState('franek').pending)).toBeNull();
+  const result=JSON.parse(fixture.raw.prepare('SELECT snapshot_json FROM profiles WHERE id=?').get(legacy).snapshot_json);
+  expect(JSON.parse(result.data.records[progressKey]).points).toBe(168);
+  expect(Object.keys(JSON.parse(result.data.records.hiszpanskiFrankaPath10V2)[2])).toHaveLength(3);
+  await openSync(page);
+  await page.locator('#s515Diagnostics summary').click();
+  await page.locator('#s515Check').click();
+  await expect.poll(async()=>JSON.parse(await page.locator('#s515Report').textContent()).identical).toBe(true);
+  await page.locator('#s515Sync').click();
+  await expect(page.locator('#fs37LearningStatus')).toContainText('Zapis na serwerze potwierdzony');
+  expect(fixture.raw.prepare('SELECT revision FROM profiles WHERE id=?').get(legacy).revision).toBe(269);
+ }finally{fixture.raw.close()}
+});
