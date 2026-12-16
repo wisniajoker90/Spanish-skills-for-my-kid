@@ -32,3 +32,34 @@ test('local trimming without any remote changes still preserves archived history
 test('local counter reset fails even if remote has not changed',()=>{const b=records({points:108});assert.throws(()=>C.merge(b,records({points:0}),b));});
 test('checkpoint and task history remain newest first',()=>{const k='hiszpanskiFrankaSprint6ProgressV1',b=records({school:{'1':{history:[{time:'2026-01-01',percent:50}]}}},k),l=records({school:{'1':{history:[{time:'2026-01-03',percent:100}]}}},k),r=records({school:{'1':{history:[{time:'2026-01-02',percent:70}]}}},k);assert.deepEqual(read(C.merge(b,l,r),k).school['1'].history.map(x=>x.percent),[100,70,50]);});
 test('independent spoken attempts and foundation counters add without doubling baseline',()=>{const k='hiszpanskiFrankaSprint6ProgressV1',b=records({foundation:{food:{attempts:2,correct:1}}},k),l=records({foundation:{food:{attempts:3,correct:2}}},k);assert.deepEqual(read(C.merge(b,l,l),k).foundation.food,{attempts:4,correct:3});});
+
+// The exact browser sync function, with a stubbed network and atomic local apply.
+// The fixture matches the revision and points from the reported production failure.
+async function recoveryFixture({ack=true,points=146,pending=true,generation=0,automatic=false}={}){
+ const make=points=>C.shared(records({points}));
+ let local=make(points),state={remoteId:'profile',generation:0,revision:204,base:make(138),pending:pending?{id:'already-accepted',before:make(138),after:make(146)}:null};
+ let puts=0,applies=0;
+ const remote={generation,revision:268,snapshot:{schema:1,data:{kind:'learning-v1',records:make(166),applied:ack?['already-accepted']:[]}}};
+ const start=html.indexOf('async function sync(id,options={})'),end=html.indexOf('async function action(fn',start);
+ assert(start>=0&&end>start);
+ const sync=new Function('C','readState','saveState','ensureActive','request','readRemote','rememberAttempt','meta','autoEnabled','safeToRefresh','refreshBlocker','autoLabel','status','apply','window','fixStatuses','crypto',
+ 'let waitingForHome=false,diagnosticRemote; '+html.slice(start,end)+'; return sync;')(
+ C,()=>state,(_,s)=>{state=s},()=>{},async(_,method)=>{if(method==='PUT')puts++;return remote},x=>x,()=>{},()=>({profiles:[{id:'id'}]}),()=>true,()=>false,()=> 'recent-interaction',()=>{},()=>{},(_,r,s)=>{local=r;state=s;applies++},{frankaStore:{dump:()=>local}},{412:'generation changed'},{randomUUID:()=> 'test-uuid'});
+ let error;try{await sync('id',automatic?{automatic:true}:{recoverOnly:true})}catch(e){error=e.message}
+ return {puts,applies,revision:state.revision,pending:!!state.pending,points:read(local).points,error};
+}
+test('S5153 acknowledged-only recovery applies current revision and does not send PUT',async()=>{
+ assert.deepEqual(await recoveryFixture(),{puts:0,applies:1,revision:268,pending:false,points:166,error:undefined});
+});
+test('S5153 recovery refuses unacknowledged operation, preserving local pending data',async()=>{
+ const x=await recoveryFixture({ack:false});assert.match(x.error,/nie potwierdził/);assert.deepEqual([x.puts,x.applies,x.revision,x.pending,x.points],[0,0,204,true,146]);
+});
+test('S5153 recovery refuses additional local progress, leaving it available for ordinary merge',async()=>{
+ const x=await recoveryFixture({points:150});assert.match(x.error,/nowy postęp/);assert.deepEqual([x.puts,x.applies,x.revision,x.pending,x.points],[0,0,204,true,150]);
+});
+test('S5153 recovery refuses a restored server generation',async()=>{
+ const x=await recoveryFixture({generation:1});assert.match(x.error,/generation changed/);assert.deepEqual([x.puts,x.applies,x.revision,x.pending,x.points],[0,0,204,true,146]);
+});
+test('S5153 automatic refresh blocker still protects learning view',async()=>{
+ assert.deepEqual(await recoveryFixture({automatic:true}),{puts:0,applies:0,revision:204,pending:true,points:146,error:undefined});
+});
