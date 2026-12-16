@@ -103,3 +103,11 @@ test('S5154 restart recovers compressed journal, including Unicode and prior arc
  s.setItem('hf37prod:learning-transaction',S.pack(JSON.stringify({before})));
  assert(S.recover(s));assert.equal(s.getItem('profile'),before[0][1]);assert.equal(s.getItem('backup'),before[1][1]);assert.equal(s.getItem('new-key'),null);assert.equal(s.getItem('hf37prod:learning-transaction'),null);
 });
+
+test('S5154 multi-megabyte journal round trips and malformed references fail closed',()=>{
+ const rows=Array.from({length:6000},(_,i)=>({id:i,word:'¡Hola! żółć 🦊',day:'2026-12-09',correct:i%4!==0}));
+ const history=JSON.stringify(rows),raw=JSON.stringify({before:[['profile',history],['binding',JSON.stringify({base:history,pending:{before:history,after:history}})],['archive',history]]});
+ assert(raw.length>2000000);const compressed=S.pack(raw);assert(compressed.length<raw.length/2);assert.equal(S.unpack(compressed),raw);
+ assert.throws(()=>S.unpack('hf37lz1:\uE000'),/Uszkodzona/);
+ assert.throws(()=>S.unpack('hf37lz1:\uE000'+String.fromCharCode(33,36)),/Uszkodzona/);
+});
