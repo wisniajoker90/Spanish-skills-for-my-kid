@@ -316,8 +316,8 @@ test('S5153 — acknowledged PROD-shaped pending operation is recovered while au
   await page.locator('#fs37LearningAuto').check();
   await expect.poll(async()=>{const r=JSON.parse(await page.locator('#s515Report').textContent());return r.waitingForHome&&r.pendingAlreadyApplied},{timeout:20000}).toBe(true);
   await expect.poll(()=>page.evaluate(()=>hf41Profiles.localState('franek').revision)).toBe(204);
-  await page.locator('#s515Recover').click();
-  await expect.poll(()=>page.evaluate(()=>hf41Profiles.localState('franek').revision)).toBe(268);
+  await Promise.all([page.waitForEvent('load'),page.locator('#s515Recover').click()]);
+  await page.waitForFunction(()=>window.hf41Profiles?.localState('franek')?.revision===268);
   expect(await page.evaluate(()=>hf41Profiles.localState('franek').pending)).toBeNull();
   expect(await page.evaluate(k=>JSON.parse(frankaStore.getItem(k)).points,progressKey)).toBe(166);
   expect(fixture.raw.prepare('SELECT revision FROM profiles WHERE id=?').get(legacy).revision).toBe(268);
@@ -363,8 +363,8 @@ test('S5154 — near-quota browser recovers acknowledged operation with compact 
   fixture.raw.prepare('UPDATE profiles SET revision=?,snapshot_json=? WHERE id=?').run(268,JSON.stringify({schema:1,data:{kind:'learning-v1',originId:'legacy-s41',applied:['quota-ack'],records:data.remote}}),legacy);
   await page.locator('#s515Check').click();
   await expect.poll(async()=>JSON.parse(await page.locator('#s515Report').textContent()).pendingAlreadyApplied).toBe(true);
-  await page.locator('#s515Recover').click();
-  await expect.poll(()=>page.evaluate(()=>hf41Profiles.localState('franek').revision)).toBe(268);
+  await Promise.all([page.waitForEvent('load'),page.locator('#s515Recover').click()]);
+  await page.waitForFunction(()=>window.hf41Profiles?.localState('franek')?.revision===268);
   expect(await page.evaluate(()=>hf41Profiles.localState('franek').pending)).toBeNull();
   expect(await page.evaluate(k=>JSON.parse(frankaStore.getItem(k)).points,progressKey)).toBe(166);
   expect(await page.evaluate(()=>localStorage.getItem('s5154:unrelated'))).toBe('do not change');
