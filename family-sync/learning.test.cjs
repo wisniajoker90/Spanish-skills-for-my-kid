@@ -63,3 +63,43 @@ test('S5153 recovery refuses a restored server generation',async()=>{
 test('S5153 automatic refresh blocker still protects learning view',async()=>{
  assert.deepEqual(await recoveryFixture({automatic:true}),{puts:0,applies:0,revision:204,pending:true,points:146,error:undefined});
 });
+
+function limited(initial,limit){
+ const m=new Map(Object.entries(initial));const used=()=>[...m].reduce((n,[k,v])=>n+k.length+v.length,0);
+ return {m,used,getItem:k=>m.get(k)??null,removeItem:k=>m.delete(k),setItem(k,v){const n=used()-(m.has(k)?k.length+m.get(k).length:0)+k.length+v.length;if(n>limit){const e=Error('quota');e.name='QuotaExceededError';throw e;}m.set(k,v);}};
+}
+test('S5154 lossless codec handles Unicode, marker, prefix and long histories',()=>{
+ const raw=JSON.stringify(Array.from({length:5000},(_,i)=>({id:i,word:'¡Hola! żółć 🦊 \uE000',day:'2026-12-09',done:true})));
+ assert(S.pack(raw).length<raw.length/2);for(const x of [raw,'hf37lz1:literal','\uE000','😀'.repeat(50000),''])assert.equal(S.unpack(S.pack(x)),x);
+});
+test('S5154 near-quota commit compacts journal and writes shrinking binding first',()=>{
+ const history=JSON.stringify(Array.from({length:1500},(_,i)=>({id:i,kind:'school',day:'2026-12-09',done:true})));
+ const oldBinding=JSON.stringify({revision:204,base:history,pending:{before:history,after:history}});
+ const nextBinding=JSON.stringify({revision:268,base:history,pending:null});
+ const initial={profile:history,binding:oldBinding,backup:history,unrelated:'immutable'};
+ const initialSize=Object.entries(initial).reduce((n,[k,v])=>n+k.length+v.length,0);
+ const rawJournal=JSON.stringify({before:Object.entries(initial).filter(([k])=>k!=='unrelated')});
+ const limit=initialSize+S.pack(rawJournal).length+100;
+ const store=limited(initial,limit);
+ assert.throws(()=>store.setItem('hf37prod:learning-transaction',rawJournal),{name:'QuotaExceededError'});
+ S.compactBackup(store,'backup');assert.equal(S.unpack(store.getItem('backup')),history);
+ S.commit(store,{profile:history+' ',binding:nextBinding,backup:S.pack(history)});
+ assert.equal(store.getItem('binding'),nextBinding);assert.equal(store.getItem('profile'),history+' ');assert.equal(S.unpack(store.getItem('backup')),history);
+ assert.equal(store.getItem('unrelated'),'immutable');assert.equal(store.getItem('hf37prod:learning-transaction'),null);
+});
+test('S5154 genuinely full storage fails closed without modifying any user records',()=>{
+ const initial={profile:'original',binding:'old',unrelated:'keep'},s=limited(initial,40);
+ assert.throws(()=>S.commit(s,{profile:'x'.repeat(1000),binding:'new'}),{name:'QuotaExceededError'});
+ assert.deepEqual(Object.fromEntries(s.m),initial);
+});
+test('S5154 rollback restores exact bytes when a later growth exceeds quota',()=>{
+ const initial={profile:'old',binding:'x'.repeat(10000),backup:'old backup',unrelated:'keep'},s=limited(initial,11000);
+ assert.throws(()=>S.commit(s,{profile:'q'.repeat(20000),binding:'new',backup:'new backup'}),{name:'QuotaExceededError'});
+ assert.deepEqual(Object.fromEntries(s.m),initial);
+});
+test('S5154 restart recovers compressed journal, including Unicode and prior archive',()=>{
+ const s=memory(),before=[['profile','¡Hola! 🦊'.repeat(5000)],['backup',S.pack('old'.repeat(1000))],['new-key',null]];
+ s.setItem('profile','partial');s.setItem('backup','partial');s.setItem('new-key','partial');
+ s.setItem('hf37prod:learning-transaction',S.pack(JSON.stringify({before})));
+ assert(S.recover(s));assert.equal(s.getItem('profile'),before[0][1]);assert.equal(s.getItem('backup'),before[1][1]);assert.equal(s.getItem('new-key'),null);assert.equal(s.getItem('hf37prod:learning-transaction'),null);
+});
