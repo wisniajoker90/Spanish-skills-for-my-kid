@@ -316,8 +316,8 @@ test('S5153 — acknowledged PROD-shaped pending operation is recovered while au
   await page.locator('#fs37LearningAuto').check();
   await expect.poll(async()=>{const r=JSON.parse(await page.locator('#s515Report').textContent());return r.waitingForHome&&r.pendingAlreadyApplied},{timeout:20000}).toBe(true);
   await expect.poll(()=>page.evaluate(()=>hf41Profiles.localState('franek').revision)).toBe(204);
-  await page.locator('#s515Recover').click();
-  await expect.poll(()=>page.evaluate(()=>hf41Profiles.localState('franek').revision)).toBe(268);
+  await Promise.all([page.waitForEvent('load'),page.locator('#s515Recover').click()]);
+  await page.waitForFunction(()=>window.hf41Profiles?.localState('franek')?.revision===268);
   expect(await page.evaluate(()=>hf41Profiles.localState('franek').pending)).toBeNull();
   expect(await page.evaluate(k=>JSON.parse(frankaStore.getItem(k)).points,progressKey)).toBe(166);
   expect(fixture.raw.prepare('SELECT revision FROM profiles WHERE id=?').get(legacy).revision).toBe(268);
@@ -327,5 +327,52 @@ test('S5153 — acknowledged PROD-shaped pending operation is recovered while au
   await page.locator('#s515Check').click();
   await expect.poll(async()=>JSON.parse(await page.locator('#s515Report').textContent()).identical).toBe(true);
   await expect.poll(async()=>JSON.parse(await page.locator('#s515Report').textContent()).lastManualAttempt?.phase).toMatch(/appl/);
+ }finally{fixture.raw.close()}
+});
+
+test('S5154 — near-quota browser recovers acknowledged operation with compact rollback and keeps unrelated data',async({page,context})=>{
+ const fixture=sqliteFixture();
+ try{
+  await connect(context,'parent',fixture);
+  await context.addInitScript(()=>{
+   const original=Storage.prototype.setItem;
+   Storage.prototype.setItem=function(k,v){
+    if(this===localStorage&&sessionStorage.getItem('s5154:limit')){
+     k=String(k);v=String(v);let used=0;for(let i=0;i<this.length;i++){const key=this.key(i);used+=key.length+this.getItem(key).length;}
+     const old=this.getItem(k);if(used-(old===null?0:k.length+old.length)+k.length+v.length>Number(sessionStorage.getItem('s5154:limit')))throw new DOMException('Simulated Safari quota','QuotaExceededError');
+    }
+    return original.call(this,k,v);
+   };
+  });
+  await ready(page);await openSync(page);await page.locator('#s515Diagnostics summary').click();
+  const data=await page.evaluate(k=>{
+   const C=hf37LearningCore,baseline=C.shared(frankaStore.dump()),main=JSON.parse(baseline[k]);
+   const build=points=>C.shared({...baseline,[k]:JSON.stringify({...main,points})});
+   const before=build(138),after=build(146),remote=build(166);
+   frankaStore.setItem(k,after[k]);
+   const binding={remoteId:'00000000-0000-4000-8000-000000000037',revision:204,base:before,pending:{id:'quota-ack',before,after},lastSync:1796832326613};
+   for(const prefix of ['hf37','hf37prod'])localStorage.setItem(prefix+':learning:franek',JSON.stringify(binding));
+   const previous=JSON.stringify({format:'hiszpanski-franka-backup',history:Array.from({length:3500},(_,i)=>({id:i,word:'¡Hola! żółć 🦊',day:'2026-12-09',done:true}))});
+   localStorage.setItem('hf37prod:last-backup:franek',previous);localStorage.setItem('s5154:unrelated','do not change');
+   let used=0;for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);used+=key.length+localStorage.getItem(key).length;}
+   sessionStorage.setItem('s5154:limit',String(used+8000));
+   let oldJournalRejected=false;try{localStorage.setItem('hf37prod:learning-transaction',JSON.stringify({before:[['hf37prod:last-backup:franek',previous]]}));}catch(e){oldJournalRejected=e.name==='QuotaExceededError';}
+   return {remote,oldJournalRejected};
+  },progressKey);
+  expect(data.oldJournalRejected).toBe(true);
+  fixture.raw.prepare('UPDATE profiles SET revision=?,snapshot_json=? WHERE id=?').run(268,JSON.stringify({schema:1,data:{kind:'learning-v1',originId:'legacy-s41',applied:['quota-ack'],records:data.remote}}),legacy);
+  await page.locator('#s515Check').click();
+  await expect.poll(async()=>JSON.parse(await page.locator('#s515Report').textContent()).pendingAlreadyApplied).toBe(true);
+  await Promise.all([page.waitForEvent('load'),page.locator('#s515Recover').click()]);
+  await page.waitForFunction(()=>window.hf41Profiles?.localState('franek')?.revision===268);
+  expect(await page.evaluate(()=>hf41Profiles.localState('franek').pending)).toBeNull();
+  expect(await page.evaluate(k=>JSON.parse(frankaStore.getItem(k)).points,progressKey)).toBe(166);
+  expect(await page.evaluate(()=>localStorage.getItem('s5154:unrelated'))).toBe('do not change');
+  expect(await page.evaluate(()=>localStorage.getItem('hf37prod:learning-transaction'))).toBeNull();
+  const backup=await page.evaluate(k=>JSON.parse(JSON.parse(hf37LearningStorage.unpack(localStorage.getItem('hf37prod:last-backup:franek'))).data['franek-sync'][k]).points,progressKey);
+  expect(backup).toBe(146);
+  expect(fixture.raw.prepare('SELECT revision FROM profiles WHERE id=?').get(legacy).revision).toBe(268);
+  await openSync(page);await page.locator('#s515Diagnostics summary').click();await page.locator('#s515Check').click();
+  await expect.poll(async()=>JSON.parse(await page.locator('#s515Report').textContent()).identical).toBe(true);
  }finally{fixture.raw.close()}
 });
