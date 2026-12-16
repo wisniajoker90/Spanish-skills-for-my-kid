@@ -294,3 +294,38 @@ test('S5152 — stale revision with acknowledged pending operation and additiona
   expect(fixture.raw.prepare('SELECT revision FROM profiles WHERE id=?').get(legacy).revision).toBe(stable.revision);
  }finally{fixture.raw.close()}
 });
+
+test('S5153 — acknowledged PROD-shaped pending operation is recovered while auto refresh is deferred without any server write',async({page,context})=>{
+ const fixture=sqliteFixture();
+ try{
+  await connect(context,'parent',fixture);
+  await ready(page);
+  await openSync(page);
+  await page.locator('#s515Diagnostics summary').click();
+  const remote=await page.evaluate(k=>{
+   const C=hf37LearningCore,baseline=C.shared(frankaStore.dump()),main=JSON.parse(baseline[k]);
+   const build=points=>C.shared({...baseline,[k]:JSON.stringify({...main,points})});
+   const before=build(138),after=build(146),remote=build(166);
+   frankaStore.setItem(k,after[k]);
+   const binding={remoteId:'00000000-0000-4000-8000-000000000037',revision:204,base:before,pending:{id:'ack-204',before,after},lastSync:1796832326613};
+   for(const prefix of ['hf37','hf37prod'])localStorage.setItem(prefix+':learning:franek',JSON.stringify(binding));
+   return remote;
+  },progressKey);
+  const snapshot={schema:1,data:{kind:'learning-v1',originId:'legacy-s41',applied:['ack-204'],records:remote}};
+  fixture.raw.prepare('UPDATE profiles SET revision=?,snapshot_json=? WHERE id=?').run(268,JSON.stringify(snapshot),legacy);
+  await page.locator('#fs37LearningAuto').check();
+  await expect.poll(async()=>{const r=JSON.parse(await page.locator('#s515Report').textContent());return r.waitingForHome&&r.pendingAlreadyApplied},{timeout:20000}).toBe(true);
+  await expect.poll(()=>page.evaluate(()=>hf41Profiles.localState('franek').revision)).toBe(204);
+  await page.locator('#s515Recover').click();
+  await expect.poll(()=>page.evaluate(()=>hf41Profiles.localState('franek').revision)).toBe(268);
+  expect(await page.evaluate(()=>hf41Profiles.localState('franek').pending)).toBeNull();
+  expect(await page.evaluate(k=>JSON.parse(frankaStore.getItem(k)).points,progressKey)).toBe(166);
+  expect(fixture.raw.prepare('SELECT revision FROM profiles WHERE id=?').get(legacy).revision).toBe(268);
+  expect(JSON.parse(fixture.raw.prepare('SELECT snapshot_json FROM profiles WHERE id=?').get(legacy).snapshot_json).data.applied).toEqual(['ack-204']);
+  await openSync(page);
+  await page.locator('#s515Diagnostics summary').click();
+  await page.locator('#s515Check').click();
+  await expect.poll(async()=>JSON.parse(await page.locator('#s515Report').textContent()).identical).toBe(true);
+  await expect.poll(async()=>JSON.parse(await page.locator('#s515Report').textContent()).lastManualAttempt?.phase).toMatch(/appl/);
+ }finally{fixture.raw.close()}
+});
