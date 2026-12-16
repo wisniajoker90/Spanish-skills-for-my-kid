@@ -6277,7 +6277,7 @@ const host=document.querySelector('#fs37Linked');if(!host)return;host.append(box
 const $=id=>document.getElementById('fs37Learning'+id),meta=()=>window.hfProfiles19.getMeta(),active=()=>meta().active,key=id=>'hf37prod:learning:'+id;
 let networkEpoch=0,offlineHint=!navigator.onLine;const requests=new Set();
 let busy=false,waitingForHome=false,autoBlocked=false,failures=0,nextAuto=Date.now()+2000,lastInteraction=Date.now();
-let diagnosticRemote=null,manualQueued=null,lastAttempt=null;
+let diagnosticRemote=null,manualQueued=null,manualQueuedRecovery=false,lastAttempt=null,manualQuietUntil=0;
 const autoKey=id=>'hf37prod:auto:'+id;
 const backupKey=id=>'hf37prod:last-backup:'+id;
 const initKeyFor=id=>'hf37prod:init:'+id;
@@ -6285,7 +6285,8 @@ const linkedId=id=>readState(id)?.remoteId;
 const fixStatuses={410:'Profil jest w archiwum. Postęp na urządzeniu został zachowany.',412:'Profil przywrócono. Pobierz go ponownie z listy rodzinnej.'};
 const autoEnabled=()=>localStorage.getItem(autoKey(active()))==='1'&&!!readState(active());
 const homeStatus=node('p');homeStatus.id='fs37AutoStatus';homeStatus.setAttribute('role','status');homeStatus.style.cssText='font-size:14px;padding:8px 12px;color:#34546b';(document.getElementById('s15Today')||document.body).append(homeStatus);
-function autoLabel(text){homeStatus.hidden=!readState(active());if(autoEnabled()&&(!navigator.onLine||(offlineHint&&text.startsWith('Zapis na serwerze'))))text='Czeka na internet · postęp zapisany lokalnie';if(homeStatus.textContent!==text)homeStatus.textContent=text;}
+const recoverButton=node('button','Odzyskaj potwierdzony zapis');recoverButton.id='fs37RecoverPending';recoverButton.type='button';recoverButton.hidden=true;recoverButton.onclick=()=>manualSync(true);homeStatus.after(recoverButton);
+function autoLabel(text){const state=readState(active());homeStatus.hidden=!state;recoverButton.hidden=!state?.pending;recoverButton.disabled=busy&&lastAttempt?.mode!=='auto';if(autoEnabled()&&(!navigator.onLine||(offlineHint&&text.startsWith('Zapis na serwerze'))))text='Czeka na internet · postęp zapisany lokalnie';if(homeStatus.textContent!==text)homeStatus.textContent=text;}
 function visible(el){return !!el&&!el.hidden&&el.getClientRects().length>0;}
 function refreshBlocker(){
  if(document.hidden)return 'background';
@@ -6302,8 +6303,8 @@ for(const type of ['pointerdown','keydown'])document.addEventListener(type,()=>{
 
 function status(t){$('Status').textContent=t;}
 const attemptKey=id=>key(id)+':last-attempt';
-function rememberAttempt(id,phase,detail=null){lastAttempt={mode:lastAttempt?.mode??'manual',phase,detail,at:new Date().toISOString()};try{localStorage.setItem(attemptKey(id),JSON.stringify(lastAttempt))}catch(e){/* diagnostics must never prevent synchronization */}}
-function manualSync(){const id=active();if(busy){manualQueued=id;status('Synchronizacja ręczna oczekuje na zakończenie trwającej operacji.');return;}manualQueued=null;return action(()=>sync(id),false);}
+function rememberAttempt(id,phase,detail=null){lastAttempt={mode:lastAttempt?.mode??'manual',phase,detail,at:new Date().toISOString()};try{localStorage.setItem(attemptKey(id),JSON.stringify(lastAttempt));if(lastAttempt.mode==='manual')localStorage.setItem(attemptKey(id)+':manual',JSON.stringify(lastAttempt));}catch(e){/* diagnostics must never prevent synchronization */}}
+function manualSync(recovery=false){const id=active();recovery=recovery===true;manualQuietUntil=Date.now()+30000;if(busy){manualQueued=id;manualQueuedRecovery=recovery;status('Synchronizacja ręczna oczekuje na zakończenie trwającej operacji.');return;}manualQueued=null;manualQueuedRecovery=false;return action(()=>sync(id,{recoverOnly:recovery}),false);}
 function refresh(){
  const linked=window.hf37IsProfileLinked(active());
  const profile=meta().profiles.find(p=>p.id===active());
@@ -6343,6 +6344,7 @@ function apply(id,records,state,profile){ensureActive(id);const before=window.fr
 async function sync(id,options={}){ensureActive(id);let state=readState(id);if(!state?.remoteId)throw Error('Najpierw udostępnij profil lub pobierz go na to urządzenie.');
 for(let round=0;round<5;round++){
  ensureActive(id);const current=C.shared(window.frankaStore.dump());
+ if(options.recoverOnly&&!state.pending){status('Nie ma zaległej operacji do odzyskania. Sprawdź zgodność danych.');return;}
  if(!state.pending){state={...state,pending:{id:crypto.randomUUID(),before:state.base,after:current}};saveState(id,state);}
  const pending=state.pending,path='/v1/profiles/'+state.remoteId;
  let remote=readRemote(await request(path));
@@ -6350,12 +6352,16 @@ for(let round=0;round<5;round++){
  rememberAttempt(id,'read-remote');
  const generation=state.generation??0;
  if((remote.generation??0)!==generation){const e=Error(fixStatuses[412]);e.status=412;throw e;}
+ if(options.recoverOnly){
+  if(!remote.snapshot.data.applied.includes(pending.id))throw Error('Serwer nie potwierdził tej operacji. Użyj zwykłej synchronizacji; dane pozostają zachowane.');
+  if(!C.same(C.shared(window.frankaStore.dump()),pending.after))throw Error('Po zaległej operacji pojawił się nowy postęp. Użyj zwykłej synchronizacji; dane pozostają zachowane.');
+ }
  if(!remote.snapshot.data.applied.includes(pending.id)&&!C.same(pending.before,pending.after)){
   rememberAttempt(id,'merge');const merged=C.merge(pending.before,pending.after,remote.snapshot.data.records),snap={schema:1,data:{...remote.snapshot.data,records:merged,applied:[...remote.snapshot.data.applied,pending.id]}};
   try{rememberAttempt(id,'write-remote');const r=await request(path,'PUT',{baseRevision:remote.revision,generation,snapshot:snap});remote={...remote,revision:r.revision,snapshot:snap};}catch(e){if(e.status===409)continue;throw e;}
  }
  ensureActive(id);diagnosticRemote={id:state.remoteId,revision:remote.revision,records:remote.snapshot.data.records,applied:remote.snapshot.data.applied,at:Date.now()};const now=C.shared(window.frankaStore.dump());
- if(!C.same(now,pending.after)){state={...state,pending:{id:crypto.randomUUID(),before:pending.after,after:now}};saveState(id,state);continue;}
+ if(!C.same(now,pending.after)){if(options.recoverOnly)throw Error('Postęp zmienił się podczas odzyskiwania. Dane pozostają zachowane.');state={...state,pending:{id:crypto.randomUUID(),before:pending.after,after:now}};saveState(id,state);continue;}
  const localProfile=meta().profiles.find(p=>p.id===id);
  const changedProfile=(remote.metadataVersion??0)>(state.metadataVersion??0)&&
    (remote.name!==localProfile.name||(remote.avatar&&remote.avatar!==localProfile.avatar));
@@ -6370,7 +6376,7 @@ for(let round=0;round<5;round++){
  waitingForHome=false;rememberAttempt(id,'apply-local');apply(id,remote.snapshot.data.records,finalState,identity);rememberAttempt(id,'applied');return;
 }
 throw Error('Pojawiły się kolejne zmiany. Zostały zachowane; ponów synchronizację.');}
-async function action(fn,confirmRequired=true,automatic=false){if(busy)return;if(confirmRequired&&!$('Confirm').checked){status('Potwierdź wybór profilu i zapisanie kopii.');return;}if(!navigator.onLine){autoLabel('Czeka na internet · postęp zapisany na urządzeniu');status('Brak internetu. Nauka jest zapisana lokalnie. Synchronizuj po odzyskaniu połączenia.');return;}if(!navigator.locks){autoBlocked=true;autoLabel('Wymaga uwagi rodzica · zaktualizuj przeglądarkę');status('Ta przeglądarka nie obsługuje bezpiecznej blokady synchronizacji. Zaktualizuj przeglądarkę.');return;}busy=true;const attemptId=active();lastAttempt={mode:automatic?'auto':'manual'};rememberAttempt(attemptId,'start');autoLabel('Synchronizuję… · postęp zapisany lokalnie');for(const b of box.querySelectorAll('button'))b.disabled=!(automatic&&['fs37LearningSync','s515Sync'].includes(b.id));status('Sprawdzam i zapisuję kopię…');try{await navigator.locks.request('hf37-learning',{ifAvailable:true},async lock=>{if(!lock){if(automatic){nextAuto=Date.now()+3000;rememberAttempt(attemptId,'lock-busy');return;}throw Error('Synchronizacja trwa w innej karcie.');}const health=await request('/health');if(!health.learningProfiles||!health.versionHistory)throw Error('Serwer wymaga aktualizacji do family-sync-production-1.');await fn();failures=0;autoBlocked=false;});}catch(e){rememberAttempt(attemptId,'error',{phase:lastAttempt?.phase??null,name:e.name,status:e.status??null,message:String(e.message||e).slice(0,500)});if(automatic){failures++;if([401,403,410,412,413].includes(e.status)||(!['AbortError','TypeError'].includes(e.name)&&!e.status&&!e.message.startsWith('Pojawiły się kolejne zmiany')))autoBlocked=true;autoLabel(autoBlocked?'Wymaga uwagi rodzica · szczegóły w Family Sync':'Czeka na połączenie z serwerem · postęp zapisany lokalnie');nextAuto=Date.now()+Math.min(120000,15000*2**Math.min(failures,3));}if(!automatic)autoLabel('Wymaga uwagi · szczegóły w synchronizacji');status(e.name==='AbortError'||e instanceof TypeError?'Nie udało się połączyć. Dane lokalne i próba synchronizacji są zachowane. Spróbuj ponownie.':e.message);}finally{busy=false;for(const b of box.querySelectorAll('button'))b.disabled=false;refresh();if(manualQueued===active()){manualQueued=null;setTimeout(manualSync,0);}}}
+async function action(fn,confirmRequired=true,automatic=false){if(busy)return;if(confirmRequired&&!$('Confirm').checked){status('Potwierdź wybór profilu i zapisanie kopii.');return;}if(!navigator.onLine){autoLabel('Czeka na internet · postęp zapisany na urządzeniu');status('Brak internetu. Nauka jest zapisana lokalnie. Synchronizuj po odzyskaniu połączenia.');return;}if(!navigator.locks){autoBlocked=true;autoLabel('Wymaga uwagi rodzica · zaktualizuj przeglądarkę');status('Ta przeglądarka nie obsługuje bezpiecznej blokady synchronizacji. Zaktualizuj przeglądarkę.');return;}busy=true;const attemptId=active();lastAttempt={mode:automatic?'auto':'manual'};rememberAttempt(attemptId,'start');autoLabel('Synchronizuję… · postęp zapisany lokalnie');for(const b of box.querySelectorAll('button'))b.disabled=!(automatic&&['fs37LearningSync','s515Sync','s515Recover'].includes(b.id));status('Sprawdzam i zapisuję kopię…');try{await navigator.locks.request('hf37-learning',{ifAvailable:true},async lock=>{if(!lock){if(automatic){nextAuto=Date.now()+3000;rememberAttempt(attemptId,'lock-busy');return;}throw Error('Synchronizacja trwa w innej karcie.');}const health=await request('/health');if(!health.learningProfiles||!health.versionHistory)throw Error('Serwer wymaga aktualizacji do family-sync-production-1.');await fn();failures=0;autoBlocked=false;});}catch(e){rememberAttempt(attemptId,'error',{phase:lastAttempt?.phase??null,name:e.name,status:e.status??null,message:String(e.message||e).slice(0,500)});if(automatic){failures++;if([401,403,410,412,413].includes(e.status)||(!['AbortError','TypeError'].includes(e.name)&&!e.status&&!e.message.startsWith('Pojawiły się kolejne zmiany')))autoBlocked=true;autoLabel(autoBlocked?'Wymaga uwagi rodzica · szczegóły w Family Sync':'Czeka na połączenie z serwerem · postęp zapisany lokalnie');nextAuto=Date.now()+Math.min(120000,15000*2**Math.min(failures,3));}if(!automatic)autoLabel('Wymaga uwagi · '+String(e.message||e).slice(0,200));status(e.name==='AbortError'||e instanceof TypeError?'Nie udało się połączyć. Dane lokalne i próba synchronizacji są zachowane. Spróbuj ponownie.':e.message);}finally{busy=false;for(const b of box.querySelectorAll('button'))b.disabled=false;refresh();if(manualQueued===active()){const recovery=manualQueuedRecovery;setTimeout(()=>{if(manualQueued===active())manualSync(recovery)},0);}else{manualQueued=null;manualQueuedRecovery=false;}recoverButton.disabled=false;}}
 async function features(){
  const health=await request('/health');
  return health.multiProfiles===true;
@@ -6480,7 +6486,7 @@ window.addEventListener('storage',e=>{if(e.key===autoKey(active())){refresh();sc
 setInterval(()=>{
  if(!autoEnabled())return;
  if(!navigator.onLine){autoLabel('Czeka na internet · postęp zapisany na urządzeniu');return;}
- if(autoBlocked||busy||manualQueued||document.hidden)return;
+ if(autoBlocked||busy||manualQueued||document.hidden||Date.now()<manualQuietUntil)return;
  if(Date.now()<nextAuto&&!(waitingForHome&&safeToRefresh()))return;
  nextAuto=Date.now()+15000;
  action(()=>sync(active(),{automatic:true}),false,true);
@@ -6510,7 +6516,7 @@ onboarding();
 
 // Sprint 51.5: read-only comparison; no tokens or full snapshots in diagnostic exports.
 const diag=node('details');diag.id='s515Diagnostics';diag.style.cssText='margin-top:16px;border:1px solid #c9d7e6;border-radius:12px;padding:12px;overflow-wrap:anywhere';
-diag.innerHTML='<summary>Diagnostyka Family Sync · 51.5.2 PROD</summary><p>Porównanie nie zmienia danych na serwerze ani na urządzeniu.</p><pre id="s515Report" style="white-space:pre-wrap;font:inherit"></pre><div style="display:grid;gap:8px"><button type="button" id="s515Check">Sprawdź zgodność danych</button><button type="button" id="s515Sync">Wymuś bezpieczną synchronizację</button><button type="button" id="s515Export">Eksport raportu diagnostycznego</button></div>';
+diag.innerHTML='<summary>Diagnostyka Family Sync · 51.5.3 PROD</summary><p>Porównanie nie zmienia danych na serwerze ani na urządzeniu.</p><pre id="s515Report" style="white-space:pre-wrap;font:inherit"></pre><div style="display:grid;gap:8px"><button type="button" id="s515Check">Sprawdź zgodność danych</button><button type="button" id="s515Sync">Wymuś bezpieczną synchronizację</button><button type="button" id="s515Recover">Odzyskaj potwierdzony zapis (bez wysyłania)</button><button type="button" id="s515Export">Eksport raportu diagnostycznego</button></div>';
 box.append(diag);
 const dget=id=>document.getElementById(id);
 function metrics(records){
@@ -6521,13 +6527,14 @@ function metrics(records){
 }
 function diagnostic(){
  const state=readState(active()),local=C.shared(window.frankaStore.dump()),remote=state&&diagnosticRemote?.id===state.remoteId?diagnosticRemote:null;
- return {version:'51.5.2 PROD',profile:meta().profiles.find(p=>p.id===active())?.name,remoteId:state?.remoteId??null,localRevision:state?.revision??null,serverRevision:remote?.revision??null,lastSync:state?.lastSync?new Date(state.lastSync).toISOString():null,checkedAt:remote?new Date(remote.at).toISOString():null,auto:autoEnabled(),pending:!!state?.pending,localDiffersFromBase:state? !C.same(local,state.base):null,waitingForHome,refreshBlocker:refreshBlocker(),blocked:autoBlocked,busy,manualQueued:manualQueued===active(),lastAttempt:JSON.parse(localStorage.getItem(attemptKey(active()))||'null'),pendingAlreadyApplied:state?.pending&&remote?.applied?remote.applied.includes(state.pending.id):null,pendingBefore:state?.pending?metrics(state.pending.before):null,pendingAfter:state?.pending?metrics(state.pending.after):null,differingKeys:remote?[...new Set([...Object.keys(local),...Object.keys(remote.records)])].filter(k=>!C.same(local[k],remote.records[k])):[],local:metrics(local),server:remote?metrics(remote.records):null,identical:remote?C.same(local,remote.records):null};
+ return {version:'51.5.3 PROD',profile:meta().profiles.find(p=>p.id===active())?.name,remoteId:state?.remoteId??null,localRevision:state?.revision??null,serverRevision:remote?.revision??null,lastSync:state?.lastSync?new Date(state.lastSync).toISOString():null,checkedAt:remote?new Date(remote.at).toISOString():null,auto:autoEnabled(),pending:!!state?.pending,localDiffersFromBase:state? !C.same(local,state.base):null,waitingForHome,refreshBlocker:refreshBlocker(),blocked:autoBlocked,busy,manualQueued:manualQueued===active(),lastAttempt:JSON.parse(localStorage.getItem(attemptKey(active()))||'null'),lastManualAttempt:JSON.parse(localStorage.getItem(attemptKey(active())+':manual')||'null'),pendingAlreadyApplied:state?.pending&&remote?.applied?remote.applied.includes(state.pending.id):null,pendingBefore:state?.pending?metrics(state.pending.before):null,pendingAfter:state?.pending?metrics(state.pending.after):null,differingKeys:remote?[...new Set([...Object.keys(local),...Object.keys(remote.records)])].filter(k=>!C.same(local[k],remote.records[k])):[],local:metrics(local),server:remote?metrics(remote.records):null,identical:remote?C.same(local,remote.records):null};
 }
 function drawDiag(){try{dget('s515Report').textContent=JSON.stringify(diagnostic(),null,2)}catch(e){dget('s515Report').textContent='Nie można odczytać raportu: '+e.message}}
 setInterval(()=>{if(diag.open&&diag.getClientRects().length)drawDiag()},1500);
 diag.addEventListener('toggle',()=>{if(diag.open)drawDiag()});
 dget('s515Check').onclick=async()=>{if(busy)return;const id=active(),state=readState(id);if(!state?.remoteId){status('Najpierw połącz profil.');return}try{const remote=readRemote(await request('/v1/profiles/'+state.remoteId));ensureActive(id);diagnosticRemote={id:state.remoteId,revision:remote.revision,records:remote.snapshot.data.records,applied:remote.snapshot.data.applied,at:Date.now()};drawDiag();}catch(e){diagnosticRemote=null;drawDiag();status('Diagnostyka: '+e.message)}};
 dget('s515Sync').onclick=manualSync;
+ dget('s515Recover').onclick=()=>manualSync(true);
 dget('s515Export').onclick=()=>{try{const url=URL.createObjectURL(new Blob([JSON.stringify(diagnostic(),null,2)],{type:'application/json'}));const a=node('a');a.href=url;a.download='franka-sync-diagnostyka.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500)}catch(e){status(e.message)}};
 document.getElementById('fs37Launch')?.addEventListener('click',refresh);refresh();autoLabel(autoEnabled()?'Sprawdzam zapis postępu…':'Synchronizacja ręczna');
 })();
